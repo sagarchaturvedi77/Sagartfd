@@ -117,3 +117,16 @@ def test_self_registration_encrypts_kyc(client):
     dup = client.post("/api/research/partner/register", data={**form, "email": "other@example.com", "mobile": "9812345671", "otp": code2}, files=files)
     assert dup.status_code == 409
     # a non-image file posing as PDF is refused
+
+
+def test_welcome_mails_have_credentials_links_and_terms(client):
+    import time
+    d = client.post("/api/research/admin/partners", json={"name": "Ravi Sharma", "mobile": "9876543210", "email": "ravi@example.com"}, headers=admin_headers()).json()
+    r = client.post("/api/research/admin/researchers", json={"name": "Anil Verma", "mobile": "9123456780", "email": "anil@example.com"}, headers=admin_headers()).json()
+    time.sleep(0.3)
+    mails = {to: html for to, _, html in client.sent}
+    p, a = mails["ravi@example.com"], mails["anil@example.com"]
+    for must in (d["id"], d["password"], d["link"], "partner-login.html", "legal.html", "70% of the net plan fee", "Partner Agreement"):
+        assert must in p
+    for must in (r["id"], r["password"], "research.html", "legal.html", "Researcher Terms", "front-running"):
+        assert must in a

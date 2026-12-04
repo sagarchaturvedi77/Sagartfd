@@ -28,6 +28,7 @@ from database import (research_accounts_collection as accounts, research_audit_c
                       research_kyc_collection as kyc_docs, research_otp_collection as otps)
 from rate_limit import limiter
 from research_routes import SITE_URL, TEAM_EMAIL, _email, _fire, _rows, _validate_contact, _wrap
+import research_mail
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/research", tags=["research-accounts"])
@@ -264,9 +265,8 @@ async def register(
     for k, (data, kind) in blobs.items():
         await kyc_docs.insert_one({"account_id": pid, "doc": k, "content_type": kind, "data": enc_bytes(data), "at": _now()})
     link = link_for(acc)
-    _fire(_email(email, "Welcome to TFD Research Desk — your partner account",
-                 _wrap(f"Welcome, {name.split()[0]}!", f'<table>{_rows({"Partner ID": pid, "Partner code": code, "Your link": link, "Status": acc["status"]})}</table>'
-                       '<p style="color:#33425c">Keep your password private. We will never ask for it.</p>')))
+    subj, html = research_mail.partner_welcome(acc, link)
+    _fire(_email(email, subj, html))
     _fire(_email(TEAM_EMAIL, "New partner registered", _wrap("New partner", f'<table>{_rows({"ID": pid, "Name": name, "Mobile": mobile, "Email": email, "City": city, "Code": code, "Status": acc["status"]})}</table>')))
     return {"id": pid, "code": code, "link": link, "status": acc["status"]}
 
@@ -372,9 +372,8 @@ async def _admin_create(role: str, body: AdminAddIn, admin: dict) -> dict:
     await audit.insert_one({"at": _now(), "by": admin.get("sub"), "action": f"create_{role}", "target": aid})
     link = link_for(acc)
     where = f"{SITE_URL}/{'partner-login.html' if role == 'partner' else 'research.html'}"
-    rows = {"ID": aid, "Password": pw, "Login page": where, **({"Your referral link": link} if link else {})}
-    _fire(_email(email, f"Your TFD Research Desk {role} login",
-                 _wrap(f"Welcome, {acc['name'].split()[0]}!", f'<table>{_rows(rows)}</table><p style="color:#33425c">Please change your password after your first login.</p>')))
+    subj, html = research_mail.partner_welcome(acc, link, pw) if role == "partner" else research_mail.researcher_welcome(acc, pw)
+    _fire(_email(acc["email"], subj, html))
     return {"id": aid, "role": role, "name": acc["name"], "password": pw, "code": acc.get("code"), "link": link, "login_page": where}
 
 
