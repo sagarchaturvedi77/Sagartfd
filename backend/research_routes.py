@@ -23,7 +23,9 @@ from typing import Optional
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from cashfree_client import CashfreeError, cashfree_configured, create_order as cf_create_order, get_order as cf_get_order, new_order_id, verify_webhook_signature
+import research_cashfree as rcf
+from research_cashfree import CashfreeError
+from cashfree_client import new_order_id
 from database import payment_orders_collection, research_leads_collection, research_orders_collection, research_partners_collection
 from email_service import _send_email, email_configured
 from rate_limit import limiter
@@ -40,8 +42,7 @@ EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
 def _payments_open() -> bool:
-    env = os.environ.get("CASHFREE_ENV", "sandbox").strip().lower()
-    return env != "production" or os.environ.get("RESEARCH_PAYMENTS_ENABLED", "").lower() == "true"
+    return rcf.env() != "production" or os.environ.get("RESEARCH_PAYMENTS_ENABLED", "").lower() == "true"
 
 
 def _now():
@@ -116,7 +117,7 @@ class OrderOut(BaseModel):
 async def create_research_order(request: Request, body: OrderIn):
     if not _payments_open():
         raise HTTPException(503, "Subscriptions will open after SEBI Research Analyst registration.")
-    if not cashfree_configured():
+    if not rcf.configured():
         raise HTTPException(503, "Payments aren't configured yet — please contact support.")
     if not body.consent:
         raise HTTPException(422, "Please accept the declarations to continue.")
@@ -132,12 +133,12 @@ async def create_research_order(request: Request, body: OrderIn):
     customer_id = "res_" + uuid.uuid4().hex[:16]
     backend = os.environ.get("BACKEND_PUBLIC_URL", "").rstrip("/")
     try:
-        cf = await cf_create_order(
+        cf = await rcf.create_order(
             order_id=order_id, amount=price["total"], customer_id=customer_id,
-            customer_phone=body.mobile, customer_email=body.email,
+            phone=body.mobile, email=body.email,
             return_url=f"{SITE_URL}/checkout.html?order_id={order_id}",
             notify_url=f"{backend}/api/research/payment/webhook",
-            order_note=f"TFD Research Desk — {price['plan_name']} — {price['months']}m",
+            note=f"TFD Research Desk — {price['plan_name']} — {price['months']}m",
         )
     except CashfreeError:
         logger.exception("Cashfree create_order failed (research)")
@@ -154,7 +155,7 @@ async def create_research_order(request: Request, body: OrderIn):
         "amount": price["total"], "currency": "INR", "status": "created", "linked_id": doc["id"],
         "customer_email": body.email, "customer_phone": body.mobile, "cf_payment_id": None, "created_at": now, "paid_at": None})
     return OrderOut(order_id=order_id, payment_session_id=cf["payment_session_id"],
-                    cashfree_env=os.environ.get("CASHFREE_ENV", "sandbox"), amount=price["total"])
+                    cashfree_env=rcf.env(), amount=price["total"])
 
 
 async def _mark_paid(order_id: str, cf_payment_id: Optional[str]):
@@ -183,7 +184,7 @@ async def _mark_paid(order_id: str, cf_payment_id: Optional[str]):
 async def research_payment_webhook(request: Request):
     """Server-to-server from Cashfree. Signature check is mandatory."""
     raw = await request.body()
-    if not verify_webhook_signature(raw, request.headers.get("x-webhook-timestamp", ""), request.headers.get("x-webhook-signature", "")):
+    if not rcf.verify_webhook_signature(raw, request.headers.get("x-webhook-timestamp", ""), request.headers.get("x-webhook-signature", "")):
         logger.warning("Research Cashfree webhook: bad signature")
         raise HTTPException(401, "Invalid signature")
     try:
@@ -214,9 +215,9 @@ async def research_order_status(request: Request, order_id: str):
     o = await research_orders_collection.find_one({"order_id": order_id}, {"_id": 0, "status": 1, "price": 1})
     if not o:
         raise HTTPException(404, "Order not found")
-    if o["status"] == "created" and cashfree_configured():
+    if o["status"] == "created" and rcf.configured():
         try:
-            cf = await cf_get_order(order_id)
+            cf = await rcf.get_order(order_id)
             if cf.get("order_status") == "PAID":
                 await payment_orders_collection.update_one({"order_id": order_id}, {"$set": {"status": "paid", "paid_at": _now()}})
                 await _mark_paid(order_id, None)

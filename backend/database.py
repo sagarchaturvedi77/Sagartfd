@@ -84,3 +84,5 @@ gbp_post_queue_collection = db["gbp_post_queue"]
 research_orders_collection = db["research_orders"]
 research_partners_collection = db["research_partners"]
 research_leads_collection = db["research_leads"]
+research_subscriptions_collection = db["research_subscriptions"]   # AutoPay mandates (daily / instalments)
+research_state_collection = db["research_state"]
