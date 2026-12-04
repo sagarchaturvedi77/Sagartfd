@@ -78,7 +78,6 @@ const TopFundsPage = lazy(() => import("./pages/TopFundsPage"));
 const ServicesPage = lazy(() => import("./pages/ServicesPage"));
 const ReviewsPage = lazy(() => import("./pages/ReviewsPage"));
 const ContactPage = lazy(() => import("./pages/ContactPage"));
-const EducationPortal = lazy(() => import("./pages/EducationPortal"));
 const EmployeeTasks = lazy(() => import("./pages/EmployeeTasks"));
 const PortalLogin = lazy(() => import("./pages/PortalLogin"));
 const ForgotPassword = lazy(() => import("./pages/ForgotPassword"));
@@ -228,7 +227,6 @@ function App() {
                 <Route path="/health-insurance" element={<HealthInsurancePage />} />
                 <Route path="/motor-insurance" element={<MotorInsurancePage />} />
 
-                <Route path="/research-learning-hub" element={<EducationPortal />} />
 
                 {/* 👥 Partnership Onboarding */}
                 <Route path="/partner-with-us" element={<PartnerPage />} />
