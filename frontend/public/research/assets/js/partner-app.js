@@ -22,7 +22,7 @@ const monthKey = d => { d=new Date(d); return d.getFullYear()+"-"+String(d.getMo
 const toast = m => { const t=document.createElement("div"); t.className="toast"; t.textContent=m; document.body.appendChild(t); setTimeout(()=>t.remove(),3200); };
 const head = (h,p) => `<h2 class="serif">${h}</h2><div class="psub">${p}</div>`;
 const empty = m => `<div class="hint" style="padding:14px">${m}</div>`;
-const planLabel = o => o.planName+" · "+(o.payMode==="daily"?"Daily AutoPay":T.BILLING[o.months].label+(o.payMode==="inst"?" · 3 instalments":""));
+const planLabel = o => o.planName+" · "+(o.payMode==="daily"?"Daily AutoPay":T.BILLING[o.months].label+(o.payMode==="inst"?" · 2 instalments":""));
 const waLink = (num, text) => "https://wa.me/"+(num?"91"+num:"")+"?text="+encodeURIComponent(text);
 
 /* ---------- header / sidebar ---------- */

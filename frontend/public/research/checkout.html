@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Subscribe to Research Plans | TFD Research Desk</title>
-<meta name="description" content="Choose your research plan and complete your subscription. Pay in full, in 3 instalments or via daily AutoPay.">
+<meta name="description" content="Choose your research plan and complete your subscription. Pay in full, in 2 instalments or via daily AutoPay.">
 <meta name="robots" content="noindex,nofollow">
 <meta name="theme-color" content="#0A1B33"><meta name="author" content="The Financial Doctor">
 <link rel="icon" type="image/png" href="assets/img/favicon.png"><link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
@@ -160,7 +160,7 @@ function payOptions(){
     h=`<label class="po"><input type="radio" name="pm" value="daily" checked><div><b>Daily AutoPay <span class="badge">${inr(planPrice(plan,0,null).total)} per market day incl. GST</span></b><span>${T.DAILY_NOTE}</span></div></label>`;
   } else {
     h=`<label class="po"><input type="radio" name="pm" value="full" ${mode==="full"?"checked":""}><div><b>Pay in full — ${inr(full.total)} now</b><span>Single payment by UPI, card or net banking.</span></div></label>
-       <label class="po ${instOk?"":"off"}"><input type="radio" name="pm" value="inst" ${mode==="inst"?"checked":""} ${instOk?"":"disabled"}><div><b>${T.INSTALLMENTS.count} instalments with AutoPay${instOk?` — ${inr(pr.schedule[0].amount)} today`:""}</b><span>${instOk?"Pay one-third now; the rest is auto-debited on the due dates.":"Available on 3-month and 6-month plans."}</span></div></label>`;
+       <label class="po ${instOk?"":"off"}"><input type="radio" name="pm" value="inst" ${mode==="inst"?"checked":""} ${instOk?"":"disabled"}><div><b>${T.INSTALLMENTS.count} instalments with AutoPay${instOk?` — ${inr(pr.schedule[0].amount)} today`:""}</b><span>${instOk?"Pay half now; the rest is auto-debited on the due dates.":"Available on 1, 3 and 6 month plans."}</span></div></label>`;
   }
   $("#payopts").innerHTML=h;
   $$('input[name="pm"]').forEach(r=>r.onchange=()=>{ mode=r.value; summary(); });
@@ -237,7 +237,7 @@ $("#form").addEventListener("submit", async ev=>{
     /* LIVE: server recomputes the price, creates a Cashfree order; we only open the hosted checkout. */
     const btn=$("#payBtn"); btn.disabled=true; const old=btn.textContent; btn.textContent="Starting secure payment…";
     if(pr.mode!=="full"){
-      /* AutoPay (daily per market day, or 3 instalments): one mandate approval via Cashfree Subscriptions */
+      /* AutoPay (daily per market day, or 2 instalments): one mandate approval via Cashfree Subscriptions */
       const rs = await T.api("/api/research/autopay/subscribe",{ plan_id:plan.id, months, mode:pr.mode, coupon:applied?applied.code:null, name:v("name"), mobile:v("mobile"), email:v("email"), city:v("city"), state:v("state"), referral:$("#ref").value.trim().toUpperCase()||null, consent:true });
       if(!rs.ok){ btn.disabled=false; btn.textContent=old; $('[data-e="consent"]').textContent=(rs.data&&typeof rs.data.detail==="string")?rs.data.detail:"Could not start AutoPay. Please try again."; return; }
       try{ await TFDCashfree(rs.data.subscription_session_id, rs.data.cashfree_env, true); }catch(e){ btn.disabled=false; btn.textContent=old; $('[data-e="consent"]').textContent=e.message||"Could not open the AutoPay window."; }
@@ -265,7 +265,7 @@ $("#form").addEventListener("submit", async ev=>{
 
   $("#co").style.display="none"; $("#done").style.display="block"; window.scrollTo({top:0,behavior:"smooth"});
   $("#doneTxt").textContent = "Thank you, "+v("name").split(" ")[0]+". Your order reference is "+orderId+".";
-  $("#doneBox").innerHTML = `<div><span>Plan</span><b>${plan.name}</b></div><div><span>Billing</span><b>${pr.daily?"Daily AutoPay":T.BILLING[months].label+(pr.mode==="inst"?" · 3 instalments":"")}</b></div>
+  $("#doneBox").innerHTML = `<div><span>Plan</span><b>${plan.name}</b></div><div><span>Billing</span><b>${pr.daily?"Daily AutoPay":T.BILLING[months].label+(pr.mode==="inst"?" · 2 instalments":"")}</b></div>
      <div><span>WhatsApp number</span><b>+91 ${v("mobile").slice(0,2)}XXXXXX${v("mobile").slice(-2)}</b></div><div><span>Paid today</span><b>${inr(pr.payNow)}</b></div>
      ${pr.mode!=="full"?`<div><span>AutoPay</span><b>${$("#apMethod").value}</b></div>`:""}${pr.mode==="inst"?`<div><span>Next debit</span><b>${dueDate(pr.schedule[1].inDays)} · ${inr(pr.schedule[1].amount)}</b></div>`:""}`;
   TFDArt.hydrate($("#done"));
@@ -296,7 +296,7 @@ function TFDCashfree(sessionId, env, subs){
   $("#doneTxt").textContent="Checking your AutoPay approval…"; $("#doneBox").innerHTML="";
   let tries=0;
   (function poll(){ T.api("/api/research/autopay/"+sid+"/status").then(function(r){
-    if(r.ok && r.data.status==="active"){ $("#doneTxt").textContent="AutoPay is active — thank you! Reference "+sid+". You will get a notification before each debit, and you can stop AutoPay any time (reply STOP on WhatsApp)."; $("#doneBox").innerHTML='<div><span>Plan</span><b>'+r.data.plan+'</b></div><div><span>AutoPay</span><b>'+(r.data.kind==="daily"?"Daily, market days":"3 instalments")+'</b></div>'; }
+    if(r.ok && r.data.status==="active"){ $("#doneTxt").textContent="AutoPay is active — thank you! Reference "+sid+". You will get a notification before each debit, and you can stop AutoPay any time (reply STOP on WhatsApp)."; $("#doneBox").innerHTML='<div><span>Plan</span><b>'+r.data.plan+'</b></div><div><span>AutoPay</span><b>'+(r.data.kind==="daily"?"Daily, market days":"2 instalments")+'</b></div>'; }
     else if(r.ok && ["cancelled","link_expired","expired","completed"].indexOf(r.data.status)>-1){ $("#doneTxt").textContent="The AutoPay approval was not completed. No amount was taken. Please try again."; }
     else if(++tries<20){ if(r.ok && r.data.bank_pending) $("#doneTxt").textContent="Your bank is approving the AutoPay mandate — this can take a few minutes…"; setTimeout(poll,3000); }
     else { $("#doneTxt").textContent="We are still waiting for your bank (reference "+sid+"). Once approved you will get a confirmation email. Questions: wecare@thefinancialdoctor.in"; } }); })();

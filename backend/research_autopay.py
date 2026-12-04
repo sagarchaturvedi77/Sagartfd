@@ -1,4 +1,4 @@
-"""AutoPay for TFD Research Desk — daily market-day debits and 3-instalment plans, via Cashfree Subscriptions.
+"""AutoPay for TFD Research Desk — daily market-day debits and 2-instalment plans, via Cashfree Subscriptions.
 
 Model: one ON_DEMAND mandate per customer (they authorise once, max amount = the biggest single debit).
 A daily cron (the existing /api/internal/run-scheduled-tasks) raises each charge at least one day before it is due,
@@ -31,7 +31,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/research/autopay", tags=["research-autopay"])
 IST = ZoneInfo("Asia/Kolkata")
 HORIZON_DAYS = 14          # Cashfree allows scheduling up to 14 days ahead
-INSTALMENT_COUNT = 3
+INSTALMENT_COUNT = 2
 DEFAULT_HOLIDAYS = "2026-11-24,2026-12-25"
 ACTIVE_STATES = {"ACTIVE"}
 
@@ -110,8 +110,8 @@ async def subscribe(request: Request, body: SubscribeIn):
             raise HTTPException(422, "Daily AutoPay is for the per-day plan.")
         kind, amount, max_amount, schedule = "daily", price["total"], price["total"], None
     else:
-        if price["daily"] or body.months < 3:
-            raise HTTPException(422, "Instalments are available for 3 and 6 month plans.")
+        if price["daily"] or body.months < 1:
+            raise HTTPException(422, "Instalments are available for 1, 3 and 6 month plans.")
         kind = "inst"
         schedule = instalment_schedule(price["total"], body.months, today)
         amount, max_amount = None, max(i["amount"] for i in schedule)
@@ -143,7 +143,7 @@ async def _activate(sub: dict):
     if not res:
         return
     p = res["price"]
-    info = {"Plan": p["plan_name"], "Mode": "Daily AutoPay (market days)" if res["kind"] == "daily" else "3 instalments",
+    info = {"Plan": p["plan_name"], "Mode": "Daily AutoPay (market days)" if res["kind"] == "daily" else "2 instalments",
             "Reference": res["subscription_id"]}
     cancel = f"{os.environ.get('BACKEND_PUBLIC_URL', '').rstrip('/')}/api/research/autopay/{res['subscription_id']}/cancel?token={res['cancel_token']}"
     _fire(_email(res["email"], "Your TFD Research Desk AutoPay is active",

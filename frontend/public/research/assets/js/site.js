@@ -22,7 +22,7 @@ const sess = {
 function getRef(){ const r=store.get("tfd_ref",null); return (r && Date.now()-r.at < 30*864e5) ? r.code : null; }
 
 /* ---------- pricing ---------- */
-/* months: 0 = daily, 1/3/6 = period. mode: "full" | "inst" (3 instalments, only >= 3 months) | "daily" (daily AutoPay) */
+/* months: 0 = daily, 1/3/6 = period. mode: "full" | "inst" (2 instalments, any period plan) | "daily" (daily AutoPay) */
 function planPrice(plan, months, coupon, mode){
   const b = T.BILLING[months], daily = !!b.daily;
   let full, fee;

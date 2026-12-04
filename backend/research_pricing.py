@@ -74,7 +74,7 @@ def compute_price(plan_id: str, months: int, coupon_code: Optional[str] = None) 
     }
 
 
-def instalment_amounts(total: int, count: int = 3) -> list[int]:
+def instalment_amounts(total: int, count: int = 2) -> list[int]:
     """Split like the browser: equal parts, last one takes the rounding remainder."""
     part = _js_round(total / count)
     return [part] * (count - 1) + [total - part * (count - 1)]

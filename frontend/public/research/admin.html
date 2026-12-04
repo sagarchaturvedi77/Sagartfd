@@ -66,7 +66,7 @@ const dt = x => new Date(x).toLocaleDateString("en-IN",{day:"numeric",month:"sho
 const tm = x => new Date(x).toLocaleString("en-IN",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
 const get = {orders:()=>store.get("tfd_orders",[]), partners:()=>store.get("tfd_partners",[]), payouts:()=>store.get("tfd_payouts",[]), calls:()=>store.get("tfd_calls",[]), dels:()=>store.get("tfd_deliveries",[])};
 const coll = o => (o.collectedNet!=null?o.collectedNet:o.net);
-const billing = o => o.payMode==="daily" ? "Daily AutoPay" : T.BILLING[o.months].label + (o.payMode==="inst"?" · 3 instalments":"");
+const billing = o => o.payMode==="daily" ? "Daily AutoPay" : T.BILLING[o.months].label + (o.payMode==="inst"?" · 2 instalments":"");
 const status = o => o.cancelled ? '<span class="badge bad">Cancelled</span>' : o.paused ? '<span class="badge warn">Paused (debit failed)</span>' : isActiveOrder(o) ? '<span class="badge">Active</span>' : '<span class="badge gray">Expired</span>';
 const partnerOf = code => get.partners().find(p=>p.code===code);
 const pByCode = code => get.partners().find(p=>p.code===code);
