@@ -146,6 +146,7 @@ window.TFD = {
    Never sends PAN, Aadhaar, bank or DOB. Set NOTIFY_EMAIL:false to switch off. */
 window.TFD.NOTIFY_EMAIL = true;
 window.TFD.notify = function(kind, d){
+  try{ if(window.TFDtrack) TFDtrack(/partner/i.test(kind)?"partner_signup":"purchase_demo",{ demo_mode:!!window.TFD.DEMO_MODE }); }catch(e){}
   if(!window.TFD.NOTIFY_EMAIL) return Promise.resolve(false);
   d = d || {};
   var msg = Object.keys(d).map(function(k){ return k+": "+d[k]; }).join("\n");
