@@ -56,6 +56,7 @@ export default function Footer() {
                         <li><Link to="/calculators" className="hover:text-[#F6F1E8]">Calculators</Link></li>
                         <li><Link to="/top-funds" className="hover:text-[#F6F1E8]">Top Funds</Link></li>
                         <li><Link to="/services" className="hover:text-[#F6F1E8]">Services</Link></li>
+                        <li><a href="/research/" className="hover:text-[#F6F1E8]">Research Desk</a></li>
                         <li><Link to="/reviews" className="hover:text-[#F6F1E8]">Reviews</Link></li>
                         <li><Link to="/learn" className="hover:text-[#F6F1E8]">Learn</Link></li>
                         <li><Link to="/blog" className="hover:text-[#F6F1E8]">Blog</Link></li>
@@ -70,6 +71,7 @@ export default function Footer() {
                     <ul className="mt-4 space-y-2.5 text-sm">
                         <li><Link to="/contact" className="hover:text-[#F6F1E8]">Contact</Link></li>
                         <li><Link to="/partner-with-us" className="hover:text-[#F6F1E8]">Partner With Us</Link></li>
+                        <li><a href="/research/partner.html" className="hover:text-[#F6F1E8]">Research Partner Program</a></li>
                         <li><Link to="/career" className="hover:text-[#F6F1E8]">Career</Link></li>
                         <li><Link to="/internship" className="hover:text-[#F6F1E8]">Internship</Link></li>
                         <li><a href="/portal/login" className="hover:text-[#F6F1E8]">Employee Login</a></li>
