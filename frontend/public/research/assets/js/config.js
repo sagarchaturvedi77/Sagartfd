@@ -4,6 +4,7 @@
 window.TFD = {
   BACKEND_URL: "https://sagartfd.onrender.com",   // FastAPI backend (leads, partner mail, Cashfree orders, WhatsApp)
   PAYMENTS_LIVE: false,  // true = checkout opens real Cashfree payment. Keep false until SEBI RA registration + RESEARCH_PAYMENTS_ENABLED=true on the backend.
+  PREVIEW_BANNER: false,   // true = show the "Preview build" strip on every page
   DEMO_MODE: true,   // true = no real payment / no real data sent. Set false ONLY after SEBI RA registration + backend is live.
   PARTNER_AUTO_APPROVE: true,   // true = partner link + login issued right after agreement is signed
   RA_REG_NO: "INH_________ (application in process)",   // put your real SEBI RA number here

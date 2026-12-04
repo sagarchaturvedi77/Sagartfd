@@ -187,7 +187,7 @@ function renderChrome(){
   const h = $("#site-header");
   if(h){
     h.innerHTML = `
-    <div class="preview ${T.DEMO_MODE?'':'hide'}">Preview build — services begin only after SEBI Research Analyst registration. No payment is taken and no data leaves your browser.</div>
+    <div class="preview ${T.DEMO_MODE&&T.PREVIEW_BANNER?'':'hide'}">Preview build — services begin only after SEBI Research Analyst registration. No payment is taken and no data leaves your browser.</div>
     <div class="topbar"><div class="wrap nav">
       <a href="index.html" class="brand">${logoHTML()}<span class="brand-desk">RESEARCH<br>DESK</span></a>
       <nav class="links" id="navlinks">
