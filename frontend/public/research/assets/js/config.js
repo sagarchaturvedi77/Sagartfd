@@ -2,6 +2,8 @@
    TFD RESEARCH DESK — SITE CONFIG  (edit everything here)
    ============================================================ */
 window.TFD = {
+  BACKEND_URL: "https://sagartfd.onrender.com",   // FastAPI backend (leads, partner mail, Cashfree orders, WhatsApp)
+  PAYMENTS_LIVE: false,  // true = checkout opens real Cashfree payment. Keep false until SEBI RA registration + RESEARCH_PAYMENTS_ENABLED=true on the backend.
   DEMO_MODE: true,   // true = no real payment / no real data sent. Set false ONLY after SEBI RA registration + backend is live.
   PARTNER_AUTO_APPROVE: true,   // true = partner link + login issued right after agreement is signed
   RA_REG_NO: "INH_________ (application in process)",   // put your real SEBI RA number here
@@ -141,14 +143,29 @@ window.TFD = {
 
 };
 
-/* ---------- Email alerts to TFD (same EmailJS service the main website's contact form uses) ----------
-   Sends ONLY non-sensitive lead details (name, phone, email, city, plan / partner code) to the TFD inbox.
-   Never sends PAN, Aadhaar, bank or DOB. Set NOTIFY_EMAIL:false to switch off. */
+/* ---------- Backend calls ---------- */
+window.TFD.api = function(path, body, method){
+  return fetch(window.TFD.BACKEND_URL + path, { method: method || (body ? "POST" : "GET"), headers:{"Content-Type":"application/json"}, body: body ? JSON.stringify(body) : undefined, keepalive: !!body })
+    .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(d){ return { ok:r.ok, status:r.status, data:d }; }); })
+    .catch(function(){ return { ok:false, status:0, data:{} }; });
+};
+
+/* ---------- Alerts to TFD ----------
+   1) Backend (/api/research/partners | /leads) -> emails the team + welcome mail, saved in MongoDB.
+   2) If the backend is unreachable, fall back to the main site's EmailJS service so no lead is lost.
+   Only non-sensitive fields are sent (never PAN, Aadhaar, bank, DOB). NOTIFY_EMAIL:false switches off. */
 window.TFD.NOTIFY_EMAIL = true;
 window.TFD.notify = function(kind, d){
+  d = d || {};
   try{ if(window.TFDtrack) TFDtrack(/partner/i.test(kind)?"partner_signup":"purchase_demo",{ demo_mode:!!window.TFD.DEMO_MODE }); }catch(e){}
   if(!window.TFD.NOTIFY_EMAIL) return Promise.resolve(false);
-  d = d || {};
+  var isPartner = /partner/i.test(kind);
+  var req = isPartner
+    ? window.TFD.api("/api/research/partners", { name:d.name, mobile:d.mobile, email:d.email, city:d.city||"-", state:d.state||null, partner_code:d.partnerCode||null, partner_id:d.partnerId||null })
+    : window.TFD.api("/api/research/leads", { name:d.name, mobile:d.mobile, email:d.email||null, city:d.city||null, plan_id:null, referral:(d.referredBy&&d.referredBy!=="-")?d.referredBy:null, source:"checkout_"+(window.TFD.DEMO_MODE?"demo":"live") });
+  return req.then(function(res){ if(res.ok) return true; return window.TFD.emailjsFallback(kind, d); });
+};
+window.TFD.emailjsFallback = function(kind, d){
   var msg = Object.keys(d).map(function(k){ return k+": "+d[k]; }).join("\n");
   return fetch("https://api.emailjs.com/api/v1.0/email/send", {
     method:"POST", headers:{"Content-Type":"application/json"}, keepalive:true,
