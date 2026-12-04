@@ -9,6 +9,7 @@ COMPLIANCE GATE: production mandates are refused unless RESEARCH_PAYMENTS_ENABLE
 Needs Cashfree Subscriptions activated on the account.
 """
 import json
+from html import escape
 import logging
 import os
 import secrets
@@ -17,15 +18,20 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Optional
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
 import research_cashfree as rcf
+from research_cashfree import CashfreeError
 from database import research_state_collection, research_subscriptions_collection
 from rate_limit import limiter
 from research_pricing import PricingError, compute_price, instalment_amounts
-from research_routes import _team, SITE_URL, TEAM_EMAIL, _email, _fire, _payments_open, _rows, _validate_contact, _wrap
+from auth_utils import require_admin
+from research_routes import partner_cc, _team, SITE_URL, TEAM_EMAIL, _email, _fire, _payments_open, _rows, _validate_contact, _wrap
 from whatsapp_service import send_template, whatsapp_configured
+
+from research_partner import current_account as _current_account
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/research/autopay", tags=["research-autopay"])
@@ -150,10 +156,12 @@ async def _activate(sub: dict):
     info = {"Plan": p["plan_name"], "Mode": "Daily AutoPay (market days)" if res["kind"] == "daily" else "2 instalments",
             "Reference": res["subscription_id"]}
     cancel = f"{os.environ.get('BACKEND_PUBLIC_URL', '').rstrip('/')}/api/research/autopay/{res['subscription_id']}/cancel?token={res['cancel_token']}"
+    cc = await partner_cc(res.get("referral"))
     _fire(_email(res["email"], "Your TFD Research Desk AutoPay is active",
                  _wrap(f'You\'re all set, {res["name"].split()[0]}!',
                        f'<p style="color:#33425c;line-height:1.6">Your AutoPay mandate is active. You will receive a pre-debit notification before each debit. '
-                       f'You can stop AutoPay any time by replying STOP on WhatsApp or writing to {TEAM_EMAIL}.</p><table>{_rows(info)}</table>')))
+                       f'You can stop AutoPay any time, with no questions asked: (1) <a href="{cancel}">stop it here</a>, (2) reply STOP on WhatsApp, '
+                       f'(3) cancel the mandate directly in your UPI app, or (4) write to {TEAM_EMAIL}.</p><table>{_rows(info)}</table>'), cc))
     _team("autopay", "New AutoPay subscriber", _wrap("New AutoPay", f'<table>{_rows({**info, "Name": res["name"], "Mobile": res["mobile"], "Email": res["email"], "Referral": res.get("referral") or "-", "Cancel link (keep private)": cancel})}</table>'))
     if whatsapp_configured():
         tpl = os.environ.get("WHATSAPP_WELCOME_TEMPLATE", "hello_world")
@@ -191,19 +199,92 @@ async def status(request: Request, subscription_id: str):
             "bank_pending": sub.get("cf_status") == "BANK_APPROVAL_PENDING"}
 
 
+async def _cancel_sub(sub: dict, by: str) -> bool:
+    """Cancel the Cashfree mandate, mark it cancelled, tell the client (copy to partner). Idempotent."""
+    if sub.get("status") == "cancelled":
+        return True
+    try:
+        await rcf.manage_subscription(sub["subscription_id"], "CANCEL")
+    except CashfreeError:
+        return False
+    await research_subscriptions_collection.update_one({"subscription_id": sub["subscription_id"]},
+                                                       {"$set": {"status": "cancelled", "cancelled_at": datetime.now(timezone.utc), "cancelled_by": by}})
+    cc = await partner_cc(sub.get("referral"))
+    _fire(_email(sub["email"], "Your TFD Research Desk AutoPay has been stopped",
+                 _wrap("AutoPay stopped", f'<p style="color:#33425c;line-height:1.6">Hi {escape(sub["name"].split()[0])}, your AutoPay mandate '
+                       f'({escape(sub["subscription_id"])}) has been stopped. No further debits will be made. '
+                       f'If this was not you, please write to {escape(TEAM_EMAIL)}.</p>'), cc))
+    _team("autopay", "AutoPay cancelled", _wrap("AutoPay cancelled", f"<p>{escape(sub['subscription_id'])} — {escape(sub['name'])} stopped by {escape(by)}.</p>"))
+    return True
+
+
+async def cancel_by_mobile(mobile10: str, by: str) -> int:
+    n = 0
+    async for sub in research_subscriptions_collection.find({"mobile": mobile10, "status": {"$in": ["active", "pending", "initiated"]}}):
+        if await _cancel_sub(sub, by):
+            n += 1
+    return n
+
+
+def _page(title: str, body: str) -> HTMLResponse:
+    return HTMLResponse(f'<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+                        f'<body style="font-family:Segoe UI,Arial,sans-serif;background:#F5F1EB;display:grid;place-items:center;min-height:100vh;margin:0">'
+                        f'<div style="background:#fff;border:1px solid #E2D8C2;border-radius:14px;padding:28px;max-width:420px;text-align:center">'
+                        f'<h2 style="color:#0E1B2C">{escape(title)}</h2>{body}</div>')
+
+
 @router.get("/{subscription_id}/cancel")
+@limiter.limit("20/minute")
+async def cancel_page(request: Request, subscription_id: str, token: str = ""):
+    """Confirmation page only (mail scanners open links, so a GET must never cancel by itself)."""
+    sub = await research_subscriptions_collection.find_one({"subscription_id": subscription_id})
+    if not sub or not token or not secrets.compare_digest(token, sub.get("cancel_token", "")):
+        return _page("Invalid link", "<p>This link is not valid. Please write to " + escape(TEAM_EMAIL) + ".</p>")
+    if sub.get("status") == "cancelled":
+        return _page("Already stopped", "<p>This AutoPay is already stopped. No further debits will be made.</p>")
+    return _page("Stop AutoPay?", f'<p style="color:#33425c">No further debits will be made after you confirm.</p>'
+                 f'<form method="post"><input type="hidden" name="token" value="{escape(token)}">'
+                 f'<button style="background:#b42318;color:#fff;border:0;border-radius:8px;padding:12px 22px;font-size:15px;cursor:pointer">Yes, stop my AutoPay</button></form>')
+
+
 @router.post("/{subscription_id}/cancel")
 @limiter.limit("10/minute")
 async def cancel(request: Request, subscription_id: str, token: str = ""):
+    if not token:
+        try:
+            token = (await request.form()).get("token", "")
+        except Exception:
+            token = ""
     sub = await research_subscriptions_collection.find_one({"subscription_id": subscription_id})
     if not sub or not token or not secrets.compare_digest(token, sub.get("cancel_token", "")):
         raise HTTPException(403, "Invalid link")
-    try:
-        await rcf.manage_subscription(subscription_id, "CANCEL")
-    except CashfreeError:
+    if not await _cancel_sub(sub, "client"):
         raise HTTPException(502, "Could not cancel right now — please write to " + TEAM_EMAIL)
-    await research_subscriptions_collection.update_one({"subscription_id": subscription_id}, {"$set": {"status": "cancelled", "cancelled_at": datetime.now(timezone.utc)}})
-    _team("autopay", "AutoPay cancelled", _wrap("AutoPay cancelled", f"<p>{subscription_id} — {sub['name']} cancelled their mandate.</p>"))
+    if "text/html" in request.headers.get("accept", ""):
+        return _page("AutoPay stopped", "<p>Your AutoPay has been stopped. No further debits will be made.</p>")
+    return {"ok": True, "status": "cancelled"}
+
+
+@router.post("/admin/{subscription_id}/cancel")
+async def admin_cancel(subscription_id: str, admin: dict = Depends(require_admin)):
+    sub = await research_subscriptions_collection.find_one({"subscription_id": subscription_id})
+    if not sub:
+        raise HTTPException(404, "Not found")
+    if not await _cancel_sub(sub, "admin"):
+        raise HTTPException(502, "Cashfree could not cancel right now.")
+    return {"ok": True, "status": "cancelled"}
+
+
+@router.post("/partner/{subscription_id}/cancel")
+async def partner_cancel(subscription_id: str, acc: dict = Depends(_current_account)):
+    """A partner may stop AutoPay only for clients who came through their own referral code."""
+    if acc.get("role") != "partner":
+        raise HTTPException(403, "Partners only.")
+    sub = await research_subscriptions_collection.find_one({"subscription_id": subscription_id})
+    if not sub or (sub.get("referral") or "").upper() != (acc.get("code") or "").upper():
+        raise HTTPException(404, "Not found")
+    if not await _cancel_sub(sub, f"partner {acc['id']}"):
+        raise HTTPException(502, "Cashfree could not cancel right now.")
     return {"ok": True, "status": "cancelled"}
 
 

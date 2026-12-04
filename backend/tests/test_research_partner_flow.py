@@ -200,3 +200,50 @@ def test_team_alerts_default_to_new_partner_only(monkeypatch):
     assert team_notify_enabled("autopay_fail") and not team_notify_enabled("order")
     monkeypatch.setenv("RESEARCH_TEAM_NOTIFY", "all")
     assert team_notify_enabled("lead")
+
+
+def test_autopay_stop_routes_and_partner_cc(client, monkeypatch):
+    import database, research_routes as rr, research_autopay as ra
+    db = client.db
+    monkeypatch.setattr(database, "research_accounts_collection", db["a"])
+    monkeypatch.setattr(ra, "research_subscriptions_collection", db["subs"])
+    mails = []
+    monkeypatch.setattr(rr, "_send_email", lambda to, subj, html, att=None, cc=None: mails.append((to, subj, cc)) or (True, "ok"))
+    monkeypatch.setattr(rr, "email_configured", lambda: True)
+    cancelled = []
+
+    async def fake_manage(sid, action):
+        cancelled.append((sid, action)); return {}
+    monkeypatch.setattr(ra.rcf, "manage_subscription", fake_manage)
+
+    p = client.post("/api/research/admin/partners", json={"name": "Ravi Sharma", "mobile": "9876543210", "email": "ravi@example.com", "city": "Bhopal"}, headers=admin_headers()).json()
+    q = client.post("/api/research/admin/partners", json={"name": "Other Pal", "mobile": "9876543211", "email": "other@example.com", "city": "Bhopal"}, headers=admin_headers()).json()
+
+    def sub(i, ref):
+        d = {"subscription_id": f"RESS-{i}", "name": "Client One", "mobile": "9000000001", "email": "client@example.com", "status": "active",
+             "referral": ref, "cancel_token": "tok" + str(i), "kind": "daily", "price": {"plan_name": "X"}}
+        asyncio.run(db["subs"].insert_one(d)); return d
+    sub(1, p["code"]); sub(2, p["code"]); sub(3, p["code"]); sub(4, p["code"])
+
+    async def run_cc():
+        return await rr.partner_cc(p["code"])
+    assert asyncio.run(run_cc()) == ["ravi@example.com"]
+
+    # GET shows a confirm page and does NOT cancel
+    assert client.get("/api/research/autopay/RESS-1/cancel?token=tok1").status_code == 200
+    assert not cancelled
+    assert client.post("/api/research/autopay/RESS-1/cancel?token=bad").status_code == 403
+    # client confirms with the token -> cancelled, client mailed with the partner in CC
+    assert client.post("/api/research/autopay/RESS-1/cancel?token=tok1").json()["status"] == "cancelled"
+    import time; time.sleep(0.2)
+    assert any(m[0] == "client@example.com" and m[2] == ["ravi@example.com"] for m in mails)
+    # admin cancel
+    assert client.post("/api/research/autopay/admin/RESS-2/cancel", headers=admin_headers()).status_code == 200
+    # partner: own client yes, someone else's partner no
+    lt = lambda a: {"Authorization": "Bearer " + client.post("/api/research/account/login", json={"id": a["id"], "password": a["password"], "role": "partner"}).json()["token"]}
+    rp.limiter.reset()
+    assert client.post("/api/research/autopay/partner/RESS-3/cancel", headers=lt(q)).status_code == 404
+    assert client.post("/api/research/autopay/partner/RESS-3/cancel", headers=lt(p)).status_code == 200
+    # WhatsApp STOP cancels by number automatically
+    assert asyncio.run(ra.cancel_by_mobile("9000000001", "client (WhatsApp STOP)")) == 1
+    assert {c[0] for c in cancelled} == {"RESS-1", "RESS-2", "RESS-3", "RESS-4"}

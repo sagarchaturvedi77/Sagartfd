@@ -74,11 +74,21 @@ def _fire(coro):
     asyncio.ensure_future(_safe())
 
 
-async def _email(to: str, subject: str, html: str):
+async def partner_cc(referral: Optional[str]) -> list[str]:
+    """E-mail of the active partner who owns this referral code, so every client mail is copied to them."""
+    code = (referral or "").strip().upper()
+    if not code:
+        return []
+    from database import research_accounts_collection
+    acc = await research_accounts_collection.find_one({"role": "partner", "code": code, "status": "active"}, {"email": 1})
+    return [acc["email"]] if acc and acc.get("email") else []
+
+
+async def _email(to: str, subject: str, html: str, cc: Optional[list[str]] = None):
     if not email_configured():
         logger.warning("Email not configured; skipped '%s' to %s", subject, to)
         return
-    ok, msg = await asyncio.to_thread(_send_email, to, subject, html)
+    ok, msg = await asyncio.to_thread(_send_email, to, subject, html, None, cc or None)
     if not ok:
         logger.warning("Email to %s failed: %s", to, msg)
 
@@ -183,10 +193,11 @@ async def _mark_paid(order_id: str, cf_payment_id: Optional[str]):
     p = res["price"]
     summary = {"Order": order_id, "Plan": p["plan_name"], "Period": "Daily" if p["daily"] else f'{p["months"]} month(s)',
                "Amount paid (incl. GST)": f'Rs {p["total"]}'}
+    cc = await partner_cc(res.get("referral"))
     _fire(_email(res["email"], "Your TFD Research Desk subscription is confirmed",
                  _wrap(f'Thank you, {res["name"].split()[0]}!',
                        f'<p style="color:#33425c;line-height:1.6">Your payment was received. Research views will be sent to your WhatsApp number ending {escape(res["mobile"][-2:])}.</p>'
-                       f'<table>{_rows(summary)}</table>')))
+                       f'<table>{_rows(summary)}</table>'), cc))
     _team("order", f'New paid research subscription — {p["plan_name"]}',
                  _wrap("New subscription", f'<table>{_rows({**summary, "Name": res["name"], "Mobile": res["mobile"], "Email": res["email"], "City": res.get("city") or "-", "Referral": res.get("referral") or "-"})}</table>'))
     if whatsapp_configured():
@@ -316,5 +327,10 @@ async def whatsapp_incoming(request: Request):
             for m in (ch.get("value") or {}).get("messages", []) or []:
                 text = ((m.get("text") or {}).get("body") or "").strip()
                 if text.upper() == "STOP":
+                    try:
+                        from research_autopay import cancel_by_mobile
+                        await cancel_by_mobile(str(m.get("from") or "")[-10:], "client (WhatsApp STOP)")
+                    except Exception:
+                        logger.exception("Auto-cancel on STOP failed")
                     _team("stop", "WhatsApp STOP received", _wrap("Unsubscribe request", f"<p>From +{escape(str(m.get('from')))} — please cancel their research delivery.</p>"))
     return {"ok": True}

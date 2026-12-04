@@ -3,6 +3,7 @@
 Reuses the same letterhead, signature block and page decorator as the internship and employee agreements,
 so every TFD document looks and is signed the same way.
 """
+import os
 import io
 from datetime import datetime
 from typing import Optional
@@ -61,6 +62,10 @@ def generate_agreement_pdf(role: str, acc: dict, signed: Optional[dict] = None) 
     el.append(Spacer(1, 10))
     el.append(Paragraph("Computer-generated agreement. It is valid without a physical stamp when issued digitally by The Financial Doctor.",
                         ParagraphStyle("RAFoot", parent=st["Normal"], alignment=TA_CENTER, fontSize=7.5, textColor=colors.grey)))
-    dec = cp.make_formal_letter_decorator(title)
+    def dec(canvas_obj, d):
+        w, h = d.pagesize
+        # letterhead variant without the phone number in the footer bar (agreements show the e-mail only)
+        canvas_obj.drawImage(os.path.join(cp.ASSETS_DIR, "tfd-letterhead-nophone.png"), 0, 0, width=w, height=h)
+        cp._draw_letter_header(canvas_obj, w, h, title)
     doc.build(el, onFirstPage=dec, onLaterPages=dec, canvasmaker=cp._NumberedCanvas)
     return buf.getvalue()
