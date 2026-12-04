@@ -70,6 +70,7 @@ async def _email(to: str, subject: str, html: str):
 
 def _wrap(title: str, body: str) -> str:
     return (f'<div style="font-family:Segoe UI,Arial,sans-serif;max-width:560px;margin:0 auto;background:#F5F1EB;padding:22px">'
+            f'<div style="text-align:center;margin-bottom:16px"><img src="https://thefinancialdoctor.in/assets/logos/TFD-MAIN-LOGO.png" alt="The Financial Doctor" style="height:52px;background:#fff;border-radius:8px;padding:6px"></div>'
             f'<div style="background:#fff;border:1px solid #E2D8C2;border-radius:14px;padding:26px">'
             f'<h2 style="margin:0 0 12px;color:#0E1B2C;font-size:20px">{escape(title)}</h2>{body}'
             f'<p style="color:#8a93a6;font-size:11.5px;margin-top:22px;line-height:1.6">Research views are the analyst\'s opinion and do not guarantee profit. '

@@ -29,6 +29,8 @@ from database import (research_accounts_collection as accounts, research_audit_c
 from rate_limit import limiter
 from research_routes import SITE_URL, TEAM_EMAIL, _email, _fire, _rows, _validate_contact, _wrap
 import research_mail
+from research_agreement_pdf import generate_agreement_pdf
+from email_service import _send_email, email_configured
 from html import escape
 
 logger = logging.getLogger(__name__)
@@ -104,6 +106,29 @@ def strong_password(pw: str) -> bool:
     return len(pw or "") >= 8 and bool(re.search(r"[A-Za-z]", pw)) and bool(re.search(r"\d", pw))
 
 
+async def _deliver(to: str, subject: str, html: str, account_id: str = "", kind: str = "mail", attachments=None) -> dict:
+    """Send one e-mail, retry once, and record the outcome in the audit log. Never raises."""
+    import asyncio as _aio
+    if not email_configured():
+        res = {"sent": False, "note": "Mail service is not set up on the server (RESEND_API_KEY missing). Share the details manually."}
+    else:
+        ok, msg = False, ""
+        for attempt in range(2):
+            try:
+                ok, msg = await _aio.wait_for(_aio.to_thread(_send_email, to, subject, html, attachments), timeout=25)
+            except Exception as exc:                    # timeout or transport error
+                ok, msg = False, str(exc)
+            if ok:
+                break
+            await _aio.sleep(1.5)
+        res = {"sent": ok, "note": "Mail sent to " + mask_email(to) if ok else "Mail could not be sent right now: " + msg[:160]}
+    try:
+        await audit.insert_one({"at": _now(), "action": "email_" + kind, "target": account_id, "to": mask_email(to), "ok": res["sent"], "detail": res["note"][:200]})
+    except Exception:
+        pass
+    return res
+
+
 def gen_password() -> str:
     a = string.ascii_letters.replace("l", "").replace("I", "").replace("O", "")
     return "".join(secrets.choice(a) for _ in range(6)) + "@" + "".join(secrets.choice("23456789") for _ in range(3))
@@ -150,7 +175,7 @@ async def current_account(authorization: str = Header(default="")) -> dict:
 
 
 def public(acc: dict) -> dict:
-    keys = ("id", "role", "code", "name", "mobile", "email", "city", "state", "status", "created_at", "pan_masked", "aadhaar_last4", "bank", "created_by")
+    keys = ("id", "role", "code", "name", "mobile", "email", "city", "state", "status", "created_at", "pan_masked", "aadhaar_last4", "bank", "created_by", "kyc_pending")
     out = {k: acc.get(k) for k in keys if k in acc}
     if isinstance(out.get("created_at"), datetime):
         out["created_at"] = out["created_at"].isoformat()
@@ -164,7 +189,7 @@ def link_for(acc: dict) -> Optional[str]:
 # ───────────── OTP (e-mail) ─────────────
 class OtpIn(BaseModel):
     email: str
-    purpose: str = Field(default="signup", pattern="^(signup|reset)$")
+    purpose: str = Field(default="signup", pattern="^(signup|reset|kyc)$")
 
 
 @router.post("/account/otp")
@@ -177,7 +202,7 @@ async def send_otp(request: Request, body: OtpIn):
     code = "".join(secrets.choice("0123456789") for _ in range(6))
     await otps.update_one({"email": email, "purpose": body.purpose},
                           {"$set": {"hash": hashlib.sha256((email + code).encode()).hexdigest(), "exp": _now() + timedelta(minutes=10), "tries": 0}}, upsert=True)
-    _fire(_email(email, "Your TFD Research Desk verification code",
+    _fire(_deliver(email, "Your TFD Research Desk verification code",
                  _wrap("Verification code", f'<p style="color:#33425c">Your code is <b style="font-size:22px;letter-spacing:3px">{code}</b>. It is valid for 10 minutes. Never share it with anyone.</p>')))
     return {"ok": True}
 
@@ -193,6 +218,47 @@ async def _check_otp(email: str, purpose: str, code: str):
 
 
 # ───────────── partner self-registration ─────────────
+def _check_kyc_fields(name, dob, address, city, state, pin, pan, aadhaar, bank_holder, bank_name, bank_account, bank_ifsc, signed_name, consent, agreement):
+    try:
+        born = date.fromisoformat(dob)
+    except ValueError:
+        raise HTTPException(422, "Enter a valid date of birth.")
+    if (date.today() - born).days < 18 * 365.25:
+        raise HTTPException(422, "You must be 18 or older.")
+    if len(address.strip()) < 6 or len(city.strip()) < 2 or not re.fullmatch(r"\d{6}", pin):
+        raise HTTPException(422, "Enter your full address with a valid 6-digit pin code.")
+    if not PAN_RE.match(pan):
+        raise HTTPException(422, "Enter a valid PAN.")
+    if not aadhaar_ok(aadhaar):
+        raise HTTPException(422, "Enter a valid 12-digit Aadhaar number.")
+    if not (ACCT_RE.match(bank_account) and IFSC_RE.match(bank_ifsc)):
+        raise HTTPException(422, "Enter valid bank account number and IFSC.")
+    if " ".join(bank_holder.lower().split()) != " ".join(name.lower().split()):
+        raise HTTPException(422, "Bank account must be in your own name.")
+    if " ".join(signed_name.lower().split()) != " ".join(name.lower().split()):
+        raise HTTPException(422, "Type your full name exactly as entered to sign.")
+    if not (consent and agreement):
+        raise HTTPException(422, "Please accept the KYC consent and the partner agreement.")
+
+
+async def _read_kyc_files(files: dict) -> dict:
+    blobs = {}
+    for k, up in files.items():
+        if up is None or not up.filename:
+            if k == "address_proof":
+                continue
+            raise HTTPException(422, f"Please attach: {k.replace('_', ' ')}.")
+        data = await up.read()
+        if len(data) > MAX_FILE:
+            raise HTTPException(422, f"{k.replace('_', ' ')}: file is larger than 1.5 MB.")
+        kind = file_kind(data)
+        if not kind:
+            raise HTTPException(422, f"{k.replace('_', ' ')}: only JPG, PNG or PDF files are allowed.")
+        blobs[k] = (data, kind)
+    return blobs
+
+
+
 @router.post("/partner/register")
 @limiter.limit("5/minute")
 async def register(
@@ -208,28 +274,9 @@ async def register(
     _fernet()                                                  # fail early if storage isn't configured
     name, email, pan, bank_ifsc = name.strip(), email.strip().lower(), pan.strip().upper(), bank_ifsc.strip().upper()
     _validate_contact(name, mobile, email)
-    try:
-        born = date.fromisoformat(dob)
-    except ValueError:
-        raise HTTPException(422, "Enter a valid date of birth.")
-    if (date.today() - born).days < 18 * 365.25:
-        raise HTTPException(422, "You must be 18 or older.")
     if not strong_password(password):
         raise HTTPException(422, "Password needs 8+ characters with letters and numbers.")
-    if len(address.strip()) < 6 or len(city.strip()) < 2 or not re.fullmatch(r"\d{6}", pin):
-        raise HTTPException(422, "Enter your full address with a valid 6-digit pin code.")
-    if not PAN_RE.match(pan):
-        raise HTTPException(422, "Enter a valid PAN.")
-    if not aadhaar_ok(aadhaar):
-        raise HTTPException(422, "Enter a valid 12-digit Aadhaar number.")
-    if not (ACCT_RE.match(bank_account) and IFSC_RE.match(bank_ifsc)):
-        raise HTTPException(422, "Enter valid bank account number and IFSC.")
-    if " ".join(bank_holder.lower().split()) != " ".join(name.lower().split()):
-        raise HTTPException(422, "Bank account must be in your own name.")
-    if " ".join(signed_name.lower().split()) != " ".join(name.lower().split()):
-        raise HTTPException(422, "Type your full name exactly as entered to sign.")
-    if not (consent and agreement):
-        raise HTTPException(422, "Please accept the KYC consent and the partner agreement.")
+    _check_kyc_fields(name, dob, address, city, state, pin, pan, aadhaar, bank_holder, bank_name, bank_account, bank_ifsc, signed_name, consent, agreement)
     await _check_otp(email, "signup", otp)
 
     pan_idx, aad_idx = blind_index("pan:" + pan), blind_index("aad:" + aadhaar)
@@ -237,19 +284,7 @@ async def register(
         raise HTTPException(409, "This mobile, e-mail, PAN or Aadhaar is already registered. Please sign in.")
 
     files = {"photo": photo, "pan_doc": pan_doc, "aadhaar_front": aadhaar_front, "aadhaar_back": aadhaar_back, "bank_doc": bank_doc, "address_proof": address_proof}
-    blobs = {}
-    for k, up in files.items():
-        if up is None or not up.filename:
-            if k == "address_proof":
-                continue
-            raise HTTPException(422, f"Please attach: {k.replace('_', ' ')}.")
-        data = await up.read()
-        if len(data) > MAX_FILE:
-            raise HTTPException(422, f"{k.replace('_', ' ')}: file is larger than 1.5 MB.")
-        kind = file_kind(data)
-        if not kind:
-            raise HTTPException(422, f"{k.replace('_', ' ')}: only JPG, PNG or PDF files are allowed.")
-        blobs[k] = (data, kind)
+    blobs = await _read_kyc_files(files)
 
     pid, code = await _next_id("partner"), await _new_code()
     auto = os.environ.get("RESEARCH_PARTNER_AUTO_APPROVE", "true").lower() == "true"
@@ -267,9 +302,58 @@ async def register(
         await kyc_docs.insert_one({"account_id": pid, "doc": k, "content_type": kind, "data": enc_bytes(data), "at": _now()})
     link = link_for(acc)
     subj, html = research_mail.partner_welcome(acc, link)
-    _fire(_email(email, subj, html))
-    _fire(_email(TEAM_EMAIL, "New partner registered", _wrap("New partner", f'<table>{_rows({"ID": pid, "Name": name, "Mobile": mobile, "Email": email, "City": city, "Code": code, "Status": acc["status"]})}</table>')))
+    pdf = generate_agreement_pdf("partner", acc, {"as": signed_name.strip(), "at": acc["agreement"]["at"], "ip": acc["agreement"]["ip"]})
+    _fire(_deliver(email, subj, html, pid, "welcome", [(f"TFD-Partner-Agreement-{pid}.pdf", pdf)]))
+    _fire(_deliver(TEAM_EMAIL, "New partner registered", _wrap("New partner", f'<table>{_rows({"ID": pid, "Name": name, "Mobile": mobile, "Email": email, "City": city, "Code": code, "Status": acc["status"]})}</table>')))
     return {"id": pid, "code": code, "link": link, "status": acc["status"]}
+
+
+@router.post("/partner/kyc")
+@limiter.limit("5/minute")
+async def complete_kyc(
+    request: Request,
+    dob: str = Form(...), occupation: str = Form(...), address: str = Form(...), city: str = Form(...), state: str = Form(...), pin: str = Form(...),
+    pan: str = Form(...), aadhaar: str = Form(...), bank_holder: str = Form(...), bank_name: str = Form(...), bank_account: str = Form(...),
+    bank_ifsc: str = Form(...), signed_name: str = Form(...), otp: str = Form(...), consent: bool = Form(False), agreement: bool = Form(False),
+    photo: UploadFile = File(...), pan_doc: UploadFile = File(...), aadhaar_front: UploadFile = File(...), aadhaar_back: UploadFile = File(...),
+    bank_doc: UploadFile = File(...), address_proof: Optional[UploadFile] = File(None),
+    acc: dict = Depends(current_account),
+):
+    """KYC + agreement for a partner an admin created. Same checks and encryption as self-registration."""
+    if acc["role"] != "partner":
+        raise HTTPException(403, "Only partners complete KYC.")
+    if not acc.get("kyc_pending"):
+        raise HTTPException(409, "Your KYC is already submitted.")
+    _fernet()
+    pan, bank_ifsc = pan.strip().upper(), bank_ifsc.strip().upper()
+    _check_kyc_fields(acc["name"], dob, address, city, state, pin, pan, aadhaar, bank_holder, bank_name, bank_account, bank_ifsc, signed_name, consent, agreement)
+    await _check_otp(acc["email"], "kyc", otp)
+    pan_idx, aad_idx = blind_index("pan:" + pan), blind_index("aad:" + aadhaar)
+    if await accounts.find_one({"id": {"$ne": acc["id"]}, "$or": [{"pan_idx": pan_idx}, {"aadhaar_idx": aad_idx}]}):
+        raise HTTPException(409, "This PAN or Aadhaar is already registered with another partner.")
+    blobs = await _read_kyc_files({"photo": photo, "pan_doc": pan_doc, "aadhaar_front": aadhaar_front, "aadhaar_back": aadhaar_back, "bank_doc": bank_doc, "address_proof": address_proof})
+    await accounts.update_one({"id": acc["id"]}, {"$set": {
+        "dob": enc(dob), "occupation": occupation.strip()[:60], "address": enc(f"{address.strip()}, {city.strip()}, {state.strip()} - {pin}"),
+        "city": city.strip(), "state": state.strip(), "pan_enc": enc(pan), "pan_idx": pan_idx, "pan_masked": mask(pan, 3),
+        "aadhaar_enc": enc(aadhaar), "aadhaar_idx": aad_idx, "aadhaar_last4": aadhaar[-4:],
+        "bank": {"holder": bank_holder.strip(), "bank": bank_name.strip(), "ifsc": bank_ifsc, "acct_enc": enc(bank_account), "acct_masked": mask(bank_account, 4)},
+        "agreement": {"version": "v1.0", "signed_as": signed_name.strip(), "at": _now(), "ip": request.client.host if request.client else None},
+        "kyc_pending": False, "kyc_at": _now()}})
+    await kyc_docs.delete_many({"account_id": acc["id"]})
+    for k, (data, kind) in blobs.items():
+        await kyc_docs.insert_one({"account_id": acc["id"], "doc": k, "content_type": kind, "data": enc_bytes(data), "at": _now()})
+    first = acc["name"].split()[0]
+    agr = {"as": signed_name.strip(), "at": _now(), "ip": request.client.host if request.client else None}
+    signed_pdf = generate_agreement_pdf("partner", {**acc, "code": acc.get("code")}, agr)
+    _fire(_deliver(acc["email"], "TFD Research Desk: aapki KYC mil gayi",
+                   _wrap("KYC received", f'<p style="color:#33425c;font-size:14.5px;line-height:1.6">Namaste {escape(first)} ji, aapki KYC aur Partner Agreement (v1.0) hamein mil gayi hai. '
+                         'Hamari team documents check karegi. Commission payout verified bank account mein hi hoga.</p>'
+                         f'<table>{_rows({"Partner ID": acc["id"], "PAN": mask(pan, 3), "Bank account": mask(bank_account, 4), "Signed as": signed_name.strip()})}</table>'
+                         '<p style="color:#33425c;font-size:13.5px">Signed Partner Agreement (company signature aur seal ke saath) is mail ke saath PDF mein lagi hai. Isse sambhal kar rakhein.</p>'), acc["id"], "kyc",
+                   [(f"TFD-Partner-Agreement-{acc['id']}-signed.pdf", signed_pdf)]))
+    _fire(_deliver(TEAM_EMAIL, "Partner KYC submitted", _wrap("Partner KYC submitted", f'<table>{_rows({"ID": acc["id"], "Name": acc["name"], "Mobile": acc["mobile"], "PAN": mask(pan, 3)})}</table>'), acc["id"], "kyc-team"))
+    updated = await accounts.find_one({"id": acc["id"]})
+    return {"ok": True, "account": public(updated)}
 
 
 def enc_bytes(data: bytes) -> bytes:
@@ -349,7 +433,7 @@ async def forgot(request: Request, body: ForgotIn):
     code = "".join(secrets.choice("0123456789") for _ in range(6))
     await otps.update_one({"email": email, "purpose": "reset"},
                           {"$set": {"hash": hashlib.sha256((email + code).encode()).hexdigest(), "exp": _now() + timedelta(minutes=10), "tries": 0}}, upsert=True)
-    _fire(_email(email, "TFD Research Desk: password reset code",
+    _fire(_deliver(email, "TFD Research Desk: password reset code",
                  _wrap("Password reset", f'<p style="color:#33425c">Namaste {escape(acc["name"].split()[0])} ji, aapke password reset ka code: '
                        f'<b style="font-size:22px;letter-spacing:3px">{code}</b></p>'
                        '<p style="color:#33425c;font-size:13.5px">Ye code 10 minute tak chalega. Isse login page par daal kar naya password set karein. '
@@ -417,8 +501,11 @@ async def _admin_create(role: str, body: AdminAddIn, admin: dict) -> dict:
     link = link_for(acc)
     where = f"{SITE_URL}/{'partner-login.html' if role == 'partner' else 'research.html'}"
     subj, html = research_mail.partner_welcome(acc, link, pw) if role == "partner" else research_mail.researcher_welcome(acc, pw)
-    _fire(_email(acc["email"], subj, html))
-    return {"id": aid, "role": role, "name": acc["name"], "password": pw, "code": acc.get("code"), "link": link, "login_page": where}
+    pdf = generate_agreement_pdf(role, acc)
+    label = "Partner-Agreement" if role == "partner" else "Researcher-Terms"
+    mail = await _deliver(acc["email"], subj, html, aid, "welcome", [(f"TFD-{label}-{aid}.pdf", pdf)])
+    return {"id": aid, "role": role, "name": acc["name"], "password": pw, "code": acc.get("code"), "link": link, "login_page": where,
+            "email_sent": mail["sent"], "email_note": mail["note"]}
 
 
 @router.post("/admin/partners")
@@ -458,7 +545,22 @@ async def admin_reset(account_id: str, admin: dict = Depends(require_admin)):
     pw = gen_password()
     await accounts.update_one({"id": account_id}, {"$set": {"password_hash": hash_password(pw), "failed_logins": 0, "locked_until": None}})
     await audit.insert_one({"at": _now(), "by": admin.get("sub"), "action": "reset_password", "target": account_id})
-    return {"id": account_id, "password": pw}
+    subj, html = research_mail.partner_welcome(acc, link_for(acc), pw) if acc["role"] == "partner" else research_mail.researcher_welcome(acc, pw)
+    mail = await _deliver(acc["email"], subj, html, account_id, "reset")
+    return {"id": account_id, "password": pw, "email_sent": mail["sent"], "email_note": mail["note"]}
+
+
+class TestMailIn(BaseModel):
+    to: str
+
+
+@router.post("/admin/test-email")
+async def admin_test_email(body: TestMailIn, admin: dict = Depends(require_admin)):
+    """Send a one-line test mail so you can confirm the server's mail setup before launch."""
+    to = body.to.strip().lower()
+    _validate_contact("xx", "9999999999", to)
+    mail = await _deliver(to, "TFD Research Desk: test mail", _wrap("Mail setup works", '<p style="color:#33425c">Ye ek test mail hai. Ye mil gayi to partner aur researcher ke welcome mail bhi pahunchenge.</p>'), "", "test")
+    return {"configured": email_configured(), **mail}
 
 
 @router.get("/admin/partners/{account_id}/kyc/{doc}")

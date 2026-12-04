@@ -80,7 +80,7 @@ def _steps(items) -> str:
 
 
 _HELP = (f'<p style="color:#33425c;font-size:13.5px">Koi sawaal ho to is mail ka reply karein ya {escape(TEAM_EMAIL)} par likhein. '
-         'Is mail ko sambhal kar rakhein: isme aapke account ki jaankari aur terms hain.</p>')
+         'Is mail ko sambhal kar rakhein: isme aapke account ki jaankari aur terms hain. Company signature aur seal ke saath agreement ki PDF bhi isi mail mein lagi hai.</p>')
 
 
 def partner_welcome(acc: dict, link: str, password: str | None = None) -> tuple[str, str]:

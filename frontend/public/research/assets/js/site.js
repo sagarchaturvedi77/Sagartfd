@@ -168,7 +168,7 @@ async function staffLogin(role, id, pw){
 /* keeps the (browser-side) dashboard working in live mode: mirror the server profile locally, never the password */
 function mirrorPartner(a){
   const ps = store.get("tfd_partners",[]); const rec = { id:a.id, code:a.code, name:a.name, mobile:a.mobile, email:a.email, city:a.city||"", state:a.state||"",
-    status:a.status, createdAt:a.created_at, panMasked:a.pan_masked||"Pending KYC", aadhaarLast4:a.aadhaar_last4||"—",
+    status:a.status, kycPending:!!a.kyc_pending, createdAt:a.created_at, panMasked:a.pan_masked||"Pending KYC", aadhaarLast4:a.aadhaar_last4||"—",
     bank:{ name:(a.bank&&a.bank.bank)||"—", ifsc:(a.bank&&a.bank.ifsc)||"—", acctMasked:(a.bank&&a.bank.acct_masked)||"—" } };
   const i = ps.findIndex(p=>p.id===a.id); if(i>=0) ps[i] = { ...ps[i], ...rec }; else ps.push(rec);
   store.set("tfd_partners",ps); return rec;

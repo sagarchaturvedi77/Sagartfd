@@ -114,7 +114,7 @@ document.addEventListener("click",e=>{
   if(a==="collect") mutateOrder(id,x=>{ const s=x.schedule.find(i=>i.no===+b.dataset.no); if(s&&s.status!=="paid"){ s.status="paid"; x.collectedNet=coll(x)+s.net; x.scheduledNet=Math.max(0,(x.scheduledNet||0)-s.net); x.paused=false; } });
   if(a==="fail")   mutateOrder(id,x=>{ const s=x.schedule.find(i=>i.no===+b.dataset.no); if(s){ s.status="failed"; x.paused=true; } });
   if(a==="rstat" || (a==="pstat" && T.BACKEND_AUTH)){ setStatus(id,b.dataset.to||(b.textContent.trim()==="Suspend"?"suspended":"active")); return; }
-  if(a==="rreset"){ resetPw(id); return; }
+  if(a==="rreset"){ resetPw(id,b.dataset.role); return; }
   if(a==="credx"){ lastCred=null; renderAll(); return; }
   if(a==="credcp"){ const c=lastCred; if(c) TFDApp.copyText(`TFD Research Desk — ${c.role==="partner"?"Partner":"Researcher"} login\nName: ${c.name}\nID: ${c.id}\nPassword: ${c.password}\nLogin: ${c.loginPage}${c.link?"\nYour referral link: "+c.link:""}`); b.textContent="Copied ✓"; return; }
   if(a==="pstat")  { const p=get.partners(); const x=p.find(y=>y.id===id); if(x){ x.status = x.status==="active"?"suspended":"active"; store.set("tfd_partners",p); renderAll(); } }
@@ -139,7 +139,7 @@ function auto(){
 /* ---------- partners ---------- */
 function part(){
   const ps=get.partners();
-  $("#t-part").innerHTML = head("Partners","Registered partners with masked KYC. Suspend to stop new tracking and payouts.")+addCard("partner")+`<div class="card tbl">${ps.length?`<table><thead><tr><th>ID / Code</th><th>Name</th><th>Contact</th><th>KYC (masked)</th><th>Bank</th><th>Clients</th><th>Commission</th><th>Status</th><th></th></tr></thead><tbody>${ps.map(p=>{ const n=pOrders(p.code).length, tmN=teamOf(p).length; return `<tr><td class="mono">${p.id}<br>${p.code}</td><td>${esc(p.name)}<div class="hint">${esc(p.city)}, ${esc(p.state)}</div></td><td>+91 ${p.mobile}<div class="hint">${esc(p.email)}</div></td><td>PAN ${p.panMasked}<div class="hint">Aadhaar …${p.aadhaarLast4}</div></td><td>${esc(p.bank.name)}<div class="hint">${p.bank.acctMasked} · ${p.bank.ifsc}</div></td><td>${n}${tmN?`<div class="hint">team of ${tmN}</div>`:""}</td><td>${inr(earned(p.code))}</td><td>${p.status==="active"?'<span class="badge">Active</span>':'<span class="badge bad">Suspended</span>'}</td><td><button class="btn btn-ghost sm" data-a="pstat" data-id="${p.id}">${p.status==="active"?"Suspend":"Activate"}</button></td></tr>`;}).join("")}</tbody></table>`:empty("No partners yet.")}</div>`;
+  $("#t-part").innerHTML = head("Partners","Registered partners with masked KYC. Suspend to stop new tracking and payouts.")+addCard("partner")+`<div class="card tbl">${ps.length?`<table><thead><tr><th>ID / Code</th><th>Name</th><th>Contact</th><th>KYC (masked)</th><th>Bank</th><th>Clients</th><th>Commission</th><th>Status</th><th></th></tr></thead><tbody>${ps.map(p=>{ const n=pOrders(p.code).length, tmN=teamOf(p).length; return `<tr><td class="mono">${p.id}<br>${p.code}</td><td>${esc(p.name)}<div class="hint">${esc(p.city)}, ${esc(p.state)}</div></td><td>+91 ${p.mobile}<div class="hint">${esc(p.email)}</div></td><td>PAN ${p.panMasked}<div class="hint">Aadhaar …${p.aadhaarLast4}</div></td><td>${esc(p.bank.name)}<div class="hint">${p.bank.acctMasked} · ${p.bank.ifsc}</div></td><td>${n}${tmN?`<div class="hint">team of ${tmN}</div>`:""}</td><td>${inr(earned(p.code))}</td><td>${p.status==="active"?'<span class="badge">Active</span>':'<span class="badge bad">Suspended</span>'}</td><td><button class="btn btn-ghost sm" data-a="pstat" data-id="${p.id}">${p.status==="active"?"Suspend":"Activate"}</button>${T.BACKEND_AUTH?`<button class="btn btn-ghost sm" data-a="rreset" data-id="${p.id}" data-role="partner">New password &amp; resend mail</button>`:""}</td></tr>`;}).join("")}</tbody></table>`:empty("No partners yet.")}</div>`;
 }
 
 /* ---------- add partner / researcher, researchers tab ---------- */
@@ -158,7 +158,7 @@ function addCard(role){
 function credCard(role){
   const c=lastCred; if(!c||c.role!==role) return "";
   const msg=`TFD Research Desk — ${role==="partner"?"Partner":"Researcher"} login\nID: ${c.id}\nPassword: ${c.password}\nLogin: ${c.loginPage}${c.link?"\nYour referral link: "+c.link:""}`;
-  return `<div class="note ok" style="margin-top:14px;text-align:left"><b>${esc(c.name)} — account created.</b> Share these now; the password is shown only once.
+  return `<div class="note ok" style="margin-top:14px;text-align:left"><b>${esc(c.name)} — account created.</b> Share these now; the password is shown only once.${c.mail?`<div style="margin-top:6px;font-weight:600;color:${c.mailOk?"#157347":"#b45309"}">${c.mailOk?"✓ ":"⚠ "}${esc(c.mail)}${c.mailOk?" (with the signed agreement PDF)":""}</div>`:""}
    <div class="review" style="grid-template-columns:1fr;margin:10px 0"><div><span>ID</span><b class="mono">${esc(c.id)}</b></div><div><span>Password</span><b class="mono">${esc(c.password)}</b></div><div><span>Login page</span>${esc(c.loginPage)}</div>${c.link?`<div><span>Referral link</span>${esc(c.link)}</div>`:""}</div>
    <div class="row-actions"><button class="btn btn-dark sm" data-a="credcp">Copy all</button><a class="btn btn-ghost sm" target="_blank" rel="noopener" href="https://wa.me/${c.mobile?"91"+c.mobile:""}?text=${encodeURIComponent(msg)}">Send on WhatsApp</a><button class="btn btn-ghost sm" data-a="credx">Done</button></div></div>`;
 }
@@ -170,9 +170,9 @@ async function setStatus(id,to){
   if(T.BACKEND_AUTH){ const r=await T.apiX("/api/research/admin/accounts/"+encodeURIComponent(id)+"/status",{token:tok(),body:{status:to}}); if(r.ok) loadLive(); return; }
   const rs=store.get("tfd_researchers",[]), x=rs.find(y=>y.id===id); if(x){ x.status=to; store.set("tfd_researchers",rs); renderAll(); }
 }
-async function resetPw(id){
+async function resetPw(id,role){ role=role||"researcher";
   const r=await T.apiX("/api/research/admin/accounts/"+encodeURIComponent(id)+"/reset-password",{token:tok(),body:{}}); if(!r.ok) return;
-  const a=getResearchers().find(x=>x.id===id)||{}; lastCred={role:"researcher",id,name:a.name||id,password:r.data.password,loginPage:baseUrl+"research.html",mobile:a.mobile}; renderAll();
+  const a=(role==="partner"?(LIVE&&LIVE.partners||[]):getResearchers()).find(x=>x.id===id)||{}; lastCred={role,id,name:a.name||id,password:r.data.password,loginPage:baseUrl+(role==="partner"?"partner-login.html":"research.html"),link:role==="partner"&&a.code?baseUrl+"index.html?ref="+a.code:undefined,mobile:a.mobile,mail:r.data.email_note,mailOk:r.data.email_sent}; renderAll();
 }
 document.addEventListener("submit",async e=>{
   const f=e.target.closest("form.addf"); if(!f) return; e.preventDefault();
@@ -185,7 +185,7 @@ document.addEventListener("submit",async e=>{
   if(T.BACKEND_AUTH){
     const r=await T.apiX("/api/research/admin/"+(P?"partners":"researchers"),{token:tok(),body:{name:d.name,mobile:d.mobile,email:d.email,city:d.city||null,state:d.state||null}});
     btn.disabled=false; if(!r.ok) return er.textContent=T.errText(r);
-    lastCred={role,id:r.data.id,name:d.name,mobile:d.mobile,password:r.data.password,link:r.data.link,loginPage:r.data.login_page}; await loadLive(); return;
+    lastCred={role,id:r.data.id,name:d.name,mobile:d.mobile,password:r.data.password,link:r.data.link,loginPage:r.data.login_page,mail:r.data.email_note,mailOk:r.data.email_sent}; await loadLive(); return;
   }
   const all=P?store.get("tfd_partners",[]):store.get("tfd_researchers",[]), other=P?store.get("tfd_researchers",[]):store.get("tfd_partners",[]);
   if(all.concat(other).some(x=>x.mobile===d.mobile||String(x.email).toLowerCase()===d.email)){ btn.disabled=false; return er.textContent="This mobile or e-mail already has an account."; }

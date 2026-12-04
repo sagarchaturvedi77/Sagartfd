@@ -25,6 +25,14 @@ const empty = m => `<div class="hint" style="padding:14px">${m}</div>`;
 const planLabel = o => o.planName+" · "+(o.payMode==="daily"?"Daily AutoPay":T.BILLING[o.months].label+(o.payMode==="inst"?" · 2 instalments":""));
 const waLink = (num, text) => "https://wa.me/"+(num?"91"+num:"")+"?text="+encodeURIComponent(text);
 
+/* ---------- KYC reminder (admin-created partners) ---------- */
+function kycBanner(){
+  const pend = T.BACKEND_AUTH ? P.kycPending : false; let b=document.getElementById("kycBar");
+  if(!pend){ b&&b.remove(); return; }
+  if(!b){ b=document.createElement("div"); b.id="kycBar"; b.className="note"; b.style.cssText="margin:0 0 14px;text-align:left"; const t=document.getElementById("t-ov"); t&&t.parentNode.insertBefore(b,t); }
+  b.innerHTML='<b>Complete your KYC to start receiving commission.</b> Add your PAN, Aadhaar, bank details and sign the Partner Agreement. <a class="btn btn-primary sm" style="margin-left:8px" href="partner-kyc.html">Complete KYC</a>';
+}
+
 /* ---------- header / sidebar ---------- */
 function chrome(){
   $("#tName").textContent = P.name; $("#tId").textContent = P.id+" · "+P.code;
@@ -73,7 +81,7 @@ function barSVG(vals, labels){
     return `<rect x="${x}" y="${H-26-h}" width="${bw*.68}" height="${Math.max(h,2)}" rx="7" fill="${i===vals.length-1?"#0E9F6E":"#9BDCC3"}"/><text x="${x+bw*.34}" y="${H-9}" text-anchor="middle" font-size="12" fill="#5B6B84">${labels[i]}</text><text x="${x+bw*.34}" y="${H-31-h}" text-anchor="middle" font-size="11" font-weight="700" fill="#0A1B33">${v?inr(v):""}</text>`; }).join("")+`</svg>`;
 }
 function ov(){
-  syncLeads();
+  syncLeads(); kycBanner();
   const t = totals(), ls = myLeads(), os = myOrders().filter(o=>!o.cancelled), tm = myTeam();
   const months = Array.from({length:6},(_,i)=>{ const d=new Date(); d.setDate(1); d.setMonth(d.getMonth()-(5-i)); return d; });
   const vals = months.map(d=>os.filter(o=>monthKey(o.at)===monthKey(d)).reduce((a,o)=>a+coll(o),0)*SH), labs = months.map(d=>d.toLocaleString("en-IN",{month:"short"}));

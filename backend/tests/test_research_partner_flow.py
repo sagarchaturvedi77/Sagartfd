@@ -22,17 +22,19 @@ def client(monkeypatch):
     db = mm.AsyncMongoMockClient()["t"]
     for name, coll in (("accounts", "a"), ("kyc_docs", "k"), ("otps", "o"), ("audit", "u")):
         monkeypatch.setattr(rp, name, db[coll])
-    sent = []
+    sent, atts = [], []
 
-    async def fake_email(to, subject, html):
-        sent.append((to, subject, html))
-    monkeypatch.setattr(rp, "_email", fake_email)
+    def fake_send(to, subject, html, *a, **k):
+        sent.append((to, subject, html)); atts.append((to, a[0] if a else None)); return True, "sent"
+    monkeypatch.setattr(rp, "_send_email", fake_send)
+    monkeypatch.setattr(rp, "email_configured", lambda: True)
     import auth_utils
     users = db["users"]
     monkeypatch.setattr(auth_utils, "users_collection", users)
     asyncio.run(users.insert_many([{"id": "admin-1", "is_active": True}, {"id": "emp-1", "is_active": True}]))
     c = TestClient(server.app)
     c.sent = sent
+    c.atts = atts
     c.db = db
     return c
 
@@ -128,6 +130,7 @@ def test_welcome_mails_have_credentials_links_and_terms(client):
     p, a = mails["ravi@example.com"], mails["anil@example.com"]
     for must in (d["id"], d["password"], d["link"], "partner-login.html", "legal.html", "70% of the net plan fee", "Partner Agreement"):
         assert must in p
+    assert all(att and att[0][0].endswith(".pdf") and att[0][1][:4] == b"%PDF" for _, att in client.atts if _ in ("ravi@example.com", "anil@example.com"))
     for must in (r["id"], r["password"], "research.html", "legal.html", "Researcher Terms", "front-running"):
         assert must in a
 
@@ -152,3 +155,37 @@ def test_forgot_password_by_mobile_masks_email_and_resets(client):
     u = client.post("/api/research/account/forgot", json={"id": "9000000000"})
     assert u.status_code == 200 and u.json()["email_hint"] is None
     time.sleep(0.2); assert len(client.sent) == n
+
+
+def test_admin_created_partner_completes_kyc_and_mail_status(client, monkeypatch):
+    import time
+    d = client.post("/api/research/admin/partners", json={"name": "Meena Rao", "mobile": "9812345670", "email": "meena@example.com"}, headers=admin_headers()).json()
+    assert d["email_sent"] is True and "m***a@e***.com" in d["email_note"]
+    rp.limiter.reset()
+    tok = client.post("/api/research/account/login", json={"id": d["id"], "password": d["password"], "role": "partner"}).json()["token"]
+    H = {"Authorization": "Bearer " + tok}
+    assert client.get("/api/research/account/me", headers=H).json()["account"]["kyc_pending"] is True
+    client.post("/api/research/account/otp", json={"email": "meena@example.com", "purpose": "kyc"})
+    doc = asyncio.run(client.db["o"].find_one({"email": "meena@example.com", "purpose": "kyc"}))
+    code = next(f"{i:06d}" for i in range(10**6) if hashlib.sha256(("meena@example.com" + f"{i:06d}").encode()).hexdigest() == doc["hash"])
+    pdf = ("f.pdf", b"%PDF-1.4 secret-kyc", "application/pdf")
+    files = {k: pdf for k in ("photo", "pan_doc", "aadhaar_front", "aadhaar_back", "bank_doc")}
+    form = dict(dob="1990-05-05", occupation="Teacher", address="12 MG Road", city="Indore", state="Madhya Pradesh", pin="452001", pan="ABCDE1234F", aadhaar=_aad(),
+                bank_holder="Meena Rao", bank_name="HDFC", bank_account="123456789012", bank_ifsc="HDFC0001234", signed_name="Meena Rao", otp=code, consent="true", agreement="true")
+    rp.limiter.reset()
+    assert client.post("/api/research/partner/kyc", data={**form, "bank_holder": "Someone Else"}, files=files, headers=H).status_code == 422
+    assert client.post("/api/research/partner/kyc", data=form, files=files).status_code == 401
+    r = client.post("/api/research/partner/kyc", data=form, files=files, headers=H)
+    assert r.status_code == 200, r.text
+    assert r.json()["account"]["kyc_pending"] is False and r.json()["account"]["pan_masked"].endswith("34F")
+    dump = repr(asyncio.run(client.db["a"].find_one({"id": d["id"]}))) + repr(asyncio.run(client.db["k"].find_one({})))
+    assert "ABCDE1234F" not in dump and "123456789012" not in dump and "secret-kyc" not in dump
+    assert client.get(f"/api/research/admin/partners/{d['id']}/kyc/bank_doc", headers=admin_headers()).content == b"%PDF-1.4 secret-kyc"
+    assert client.post("/api/research/partner/kyc", data=form, files=files, headers=H).status_code == 409     # only once
+    time.sleep(0.3)
+    assert any("KYC" in subj for _, subj, _ in client.sent)
+    # test-mail endpoint + failed delivery is reported, not hidden
+    assert client.post("/api/research/admin/test-email", json={"to": "me@example.com"}, headers=admin_headers()).json()["sent"] is True
+    monkeypatch.setattr(rp, "_send_email", lambda *a, **k: (False, "boom"))
+    bad = client.post("/api/research/admin/researchers", json={"name": "Anil Verma", "mobile": "9123456780", "email": "anil@example.com"}, headers=admin_headers()).json()
+    assert bad["email_sent"] is False and "boom" in bad["email_note"] and bad["password"]
