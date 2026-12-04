@@ -1,0 +1,13 @@
+# TFD Research Desk (The Financial Doctor)
+> Stock market research calls (intraday, swing, Nifty/Bank Nifty options) with entry, target and stop-loss, delivered on WhatsApp. Based in Sehore, Madhya Pradesh; serves traders and partners across India including Madhya Pradesh, Maharashtra, Uttar Pradesh, Delhi NCR, Mumbai, Pune, Bhopal, Indore and Lucknow.
+> Research views only, not investment advice. Markets carry risk; no returns are assured. SEBI Research Analyst registration is in process.
+
+## Pages
+- [Plans and how it works](https://thefinancialdoctor.in/research/): plans, sample WhatsApp messages, FAQ
+- [Partner program](https://thefinancialdoctor.in/research/partner.html): earn commission by referring clients; online KYC and agreement
+- [Become a partner](https://thefinancialdoctor.in/research/partner-join.html): 6-step online registration
+- [Legal, risk disclosure and grievance](https://thefinancialdoctor.in/research/legal.html)
+
+## Contact
+- Email: wecare@thefinancialdoctor.in
+- Main website: https://thefinancialdoctor.in/
