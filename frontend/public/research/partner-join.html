@@ -18,6 +18,7 @@
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "The Financial Doctor", "item": "https://thefinancialdoctor.in/"}, {"@type": "ListItem", "position": 2, "name": "TFD Research Desk", "item": "https://thefinancialdoctor.in/research/"}, {"@type": "ListItem", "position": 3, "name": "Become a Partner", "item": "https://thefinancialdoctor.in/research/partner-join.html"}]}</script>
 <link rel="stylesheet" href="assets/css/site.css">
 <link rel="stylesheet" href="assets/css/theme.css">
+<script src="assets/js/analytics.js" defer></script>
 </head>
 <body data-active="partner" data-fx>
 <div id="site-header"></div>
@@ -253,6 +254,7 @@ async function submit(){
   partners.push(record); store.set("tfd_partners",partners);
   /* LIVE MODE: send multipart form (all fields + files) to backend → store encrypted in R2/Mongo → verify PAN/bank/DigiLocker → e-sign provider */
   console.log("DEMO — would be sent to backend (not stored here):",{ ...record, pan, aadhaar:"(12-digit, not logged)", account:acc, files:["photo","panF","aF","aB","bF"].map(i=>($("#"+i).files[0]||{}).name) });
+  try{ TFD.notify("New partner registration",{name:record.name,mobile:record.mobile,email:record.email,city:record.city,state:record.state,partnerCode:code,partnerId:id,status:record.status}); }catch(e){}
   sess.set("tfd_partner_session",{id,at:Date.now()});
   const link = base+"index.html?ref="+code;
   $("#wizard").style.display="none"; $("#ok").style.display="block";

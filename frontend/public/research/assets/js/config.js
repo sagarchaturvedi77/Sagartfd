@@ -140,3 +140,20 @@ window.TFD = {
   },
 
 };
+
+/* ---------- Email alerts to TFD (same EmailJS service the main website's contact form uses) ----------
+   Sends ONLY non-sensitive lead details (name, phone, email, city, plan / partner code) to the TFD inbox.
+   Never sends PAN, Aadhaar, bank or DOB. Set NOTIFY_EMAIL:false to switch off. */
+window.TFD.NOTIFY_EMAIL = true;
+window.TFD.notify = function(kind, d){
+  try{ if(window.TFDtrack) TFDtrack(/partner/i.test(kind)?"partner_signup":"purchase_demo",{ demo_mode:!!window.TFD.DEMO_MODE }); }catch(e){}
+  if(!window.TFD.NOTIFY_EMAIL) return Promise.resolve(false);
+  d = d || {};
+  var msg = Object.keys(d).map(function(k){ return k+": "+d[k]; }).join("\n");
+  return fetch("https://api.emailjs.com/api/v1.0/email/send", {
+    method:"POST", headers:{"Content-Type":"application/json"}, keepalive:true,
+    body: JSON.stringify({ service_id:"service_tgaf18k", template_id:"template_ikee3pt", user_id:"FvB3BN4WHB03ZhD5R",
+      template_params:{ from_name:(d.name||"Research Desk lead"), phone:(d.mobile||"-"), email:(d.email||"Not provided"),
+        service:"TFD Research Desk – "+kind, message:msg+"\n\n(Source: thefinancialdoctor.in/research/"+(window.TFD.DEMO_MODE?" – demo mode":"")+")" } })
+  }).then(function(r){ return r.ok; }).catch(function(){ return false; });
+};
