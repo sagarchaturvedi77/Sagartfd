@@ -239,6 +239,7 @@ $("#form").addEventListener("submit", async ev=>{
   /* DEMO: only non-sensitive fields are stored (in this browser) so the partner dashboard demo can show it. */
   store.set("tfd_abandoned",store.get("tfd_abandoned",[]).filter(x=>x.mobile!==v("mobile"))); window.removeEventListener("pagehide",capture); clearTimeout(capT);
   const orders = store.get("tfd_orders",[]); orders.push(order); store.set("tfd_orders",orders);
+  try{ TFD.notify("New subscription order",{name:order.name,mobile:v("mobile"),email:v("email"),city:order.city,plan:order.planName,months:order.months,amountPaidNow:order.collectedNet,payMode:order.payMode,orderId:order.id,referredBy:order.ref||"-"}); }catch(e){}
   /* welcome message (carries the full disclosure + SEBI RA number) — queued once per new subscriber */
   const dl = store.get("tfd_deliveries",[]); dl.push({id:rid("D-"),callId:"WELCOME",orderId:order.id,name:order.name,last4:order.mobileLast4,kind:"welcome",status:"queued",at:order.at,message:TFDApp.welcomeMessage(order)}); store.set("tfd_deliveries",dl);
   const payload = { ...order, mobile:v("mobile"), email:v("email"), dob:v("dob"), pan, address:{line:v("addr"),city:v("city"),state:v("state"),pin:v("pin")},
