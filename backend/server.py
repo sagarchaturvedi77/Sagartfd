@@ -667,6 +667,9 @@ app.include_router(internship_mailbox_router)
 from internship_connect_routes import router as internship_connect_router
 app.include_router(internship_connect_router)
 
+from research_routes import router as research_router
+app.include_router(research_router)
+
 app.add_middleware(
     CORSMiddleware,
     allow_credentials=True,

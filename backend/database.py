@@ -79,3 +79,8 @@ top_funds_collection = db["top_funds_cache"]
 # backfill_post_queue()/process_gbp_post_queue() and scheduler_worker.py's
 # _job_due_every_n_days("gbp_post_queue", ...) gate.
 gbp_post_queue_collection = db["gbp_post_queue"]
+
+# TFD Research Desk (stock research subscriptions + partner programme) — see research_routes.py
+research_orders_collection = db["research_orders"]
+research_partners_collection = db["research_partners"]
+research_leads_collection = db["research_leads"]
