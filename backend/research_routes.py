@@ -75,7 +75,7 @@ def _wrap(title: str, body: str) -> str:
             f'<h2 style="margin:0 0 12px;color:#0E1B2C;font-size:20px">{escape(title)}</h2>{body}'
             f'<p style="color:#8a93a6;font-size:11.5px;margin-top:22px;line-height:1.6">Research views are the analyst\'s opinion and do not guarantee profit. '
             f'Investments in securities markets are subject to market risk. SEBI RA registration is in process. '
-            f'— The Financial Doctor, Sehore, Madhya Pradesh · {escape(TEAM_EMAIL)}</p></div></div>')
+            f'— The Financial Doctor · {escape(TEAM_EMAIL)}</p></div></div>')
 
 
 def _rows(d: dict) -> str:

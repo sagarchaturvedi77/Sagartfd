@@ -38,7 +38,7 @@ def generate_agreement_pdf(role: str, acc: dict, signed: Optional[dict] = None) 
                         + (f" &nbsp;&nbsp; <b>Partner code:</b> {escape(acc.get('code') or '')}" if partner else ""), st["TFDDetailLabel"]))
     el.append(Paragraph(f"<b>Name:</b> {escape(acc['name'])} &nbsp;&nbsp; <b>Mobile:</b> {escape(acc.get('mobile') or '')} &nbsp;&nbsp; <b>E-mail:</b> {escape(acc.get('email') or '')}", st["TFDDetailLabel"]))
     el.append(Spacer(1, 6))
-    el.append(Paragraph(f"This agreement is made between <b>The Financial Doctor</b> (\"TFD\", Sehore, Madhya Pradesh) and <b>{escape(acc['name'])}</b> "
+    el.append(Paragraph(f"This agreement is made between <b>The Financial Doctor</b> (\"TFD\") and <b>{escape(acc['name'])}</b> "
                         f"(\"{'Partner' if partner else 'Researcher'}\"), version 1.0.", st["TFDClauseBody"]))
     for head, items in terms:
         el.append(Paragraph(escape(head), st["TFDClauseTitle"]))
