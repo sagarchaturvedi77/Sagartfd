@@ -287,6 +287,13 @@ window.TFDApp = { T,$,$$,inr,store,sess,getRef,planPrice,checkCoupon,V,sha,STATE
   orderEnd,isActiveOrder,orderCovers,callMessage,updateMessage,welcomeMessage,pnlPct,sgn,BANNED,staffGuard,staffLogin,mirrorPartner,SEG_LABEL,f2,
   getPartners,getTeam,getOrders,getContests,collectedNet,teamOf,refCodes,ordersOfPartner,partnerByRef,contestState,CONTEST_METRICS,contestScore,leaderboard,toCSV,downloadCSV,esc,dateIN,timeIN,copyText };
 
+/* On the home page, "index.html#section" links must just scroll — never reload or open another window (mobile in-app browsers did that). */
+document.addEventListener("click",e=>{
+  const a=e.target.closest && e.target.closest('a[href*="#"]'); if(!a || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
+  const m=(a.getAttribute("href")||"").match(/^(?:index\.html)?#([\w-]+)$/); if(!m) return;
+  const onIndex=/\/(index\.html)?$/.test(location.pathname); const t=document.getElementById(m[1]);
+  if(onIndex && t){ e.preventDefault(); a.removeAttribute("target"); t.scrollIntoView({behavior:"smooth",block:"start"}); try{ history.replaceState(null,"","#"+m[1]); }catch(_){} const nl=document.getElementById("navlinks"); nl&&nl.classList.remove("open"); }
+});
 document.addEventListener("DOMContentLoaded",()=>{
   renderChrome(); window.TFDArt && TFDArt.hydrate(); initReveal();
 });
