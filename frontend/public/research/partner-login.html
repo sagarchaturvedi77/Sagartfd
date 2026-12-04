@@ -43,10 +43,10 @@
 
       <div class="fcard" id="resetCard" style="display:none">
         <div class="eyebrow">Reset password</div>
-        <h3 style="font-size:24px;margin-bottom:4px">Create a new password</h3><div class="fsub">Verify with the code sent to your registered e-mail.</div>
+        <h3 style="font-size:24px;margin-bottom:4px">Create a new password</h3><div class="fsub">Enter your mobile number. We will e-mail a 6-digit code to your registered e-mail ID.</div>
         <form id="rf" novalidate>
-          <div class="fld"><label>Partner ID / mobile / email</label><input type="text" id="rid"></div>
-          <div class="fld"><label>OTP</label><div style="display:flex;gap:8px"><input type="text" id="rotp" maxlength="6" inputmode="numeric" style="flex:1"><button class="btn btn-ghost sm" type="button" id="rsend">Send OTP</button></div><div class="hint" id="rhint">Demo mode: use OTP 123456.</div></div>
+          <div class="fld"><label>Registered mobile number (or Partner ID)</label><input type="text" id="rid" inputmode="text" autocomplete="username"></div>
+          <div class="fld"><label>Code from e-mail</label><div style="display:flex;gap:8px"><input type="text" id="rotp" maxlength="6" inputmode="numeric" style="flex:1"><button class="btn btn-ghost sm" type="button" id="rsend">Send OTP</button></div><div class="hint" id="rhint">Demo mode: use OTP 123456.</div></div>
           <div class="fld"><label>New password</label><input type="password" id="rpw" autocomplete="new-password"><div class="hint">Min 8 characters with letters and numbers.</div></div>
           <div class="ferr" id="rerr" style="margin-bottom:10px"></div>
           <button class="btn btn-primary btn-block" type="submit">Set new password</button>
@@ -81,14 +81,20 @@ $("#forgot").onclick=e=>{ e.preventDefault(); $("#loginCard").style.display="non
 $("#back").onclick=e=>{ e.preventDefault(); $("#resetCard").style.display="none"; $("#loginCard").style.display=""; };
 let sent=false;
 $("#rsend").onclick=async()=>{
-  if(T.BACKEND_AUTH){ const em=$("#rid").value.trim().toLowerCase(); if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)){ $("#rerr").textContent="Enter your registered e-mail address."; return; }
-    const r=await T.apiX("/api/research/account/otp",{body:{email:em,purpose:"reset"}}); $("#rerr").textContent=r.ok?"":T.errText(r); if(r.ok){ sent=true; $("#rhint").textContent="A 6-digit code was sent to your e-mail (if it is registered)."; } return; }
-  if(!find($("#rid").value.trim())){ $("#rerr").textContent="No partner found with this ID / mobile / email."; return; } $("#rerr").textContent=""; sent=true; $("#rhint").textContent="OTP sent (demo: 123456)."; };
+  const id=$("#rid").value.trim();
+  if(T.BACKEND_AUTH){
+    if(!id){ $("#rerr").textContent="Enter your registered mobile number."; return; }
+    const r=await T.apiX("/api/research/account/forgot",{body:{id}}); if(!r.ok){ $("#rerr").textContent=T.errText(r); return; }
+    $("#rerr").textContent=""; sent=true;
+    $("#rhint").textContent=r.data&&r.data.email_hint ? "Code sent to "+r.data.email_hint+". It is valid for 10 minutes. Check spam too." : "If this number is registered, a code has been sent to its e-mail ID.";
+    return; }
+  const p=find(id); if(!p){ $("#rerr").textContent="No partner found with this ID / mobile / email."; return; } $("#rerr").textContent=""; sent=true;
+  const em=(p.email||"").toLowerCase(); $("#rhint").textContent="Code sent to "+(em?em[0]+"***@"+em.split("@")[1][0]+"***."+em.split(".").pop():"your e-mail")+" (demo: use 123456)."; };
 $("#rf").addEventListener("submit",async e=>{
   e.preventDefault(); const pw=$("#rpw").value, err=$("#rerr");
   if(T.BACKEND_AUTH){
     if(!sent){ err.textContent="Click “Send OTP” first."; return; }
-    const r=await T.apiX("/api/research/account/password/reset",{body:{email:$("#rid").value.trim().toLowerCase(),otp:$("#rotp").value.trim(),new_password:pw}});
+    const r=await T.apiX("/api/research/account/password/reset",{body:{id:$("#rid").value.trim(),otp:$("#rotp").value.trim(),new_password:pw}});
     if(!r.ok){ err.textContent=T.errText(r); return; }
     err.textContent=""; $("#resetCard").style.display="none"; $("#loginCard").style.display=""; $("#lerr").style.color="var(--green-d)"; $("#lerr").textContent="✓ Password updated. Please login."; return; }
   const p=find($("#rid").value.trim());

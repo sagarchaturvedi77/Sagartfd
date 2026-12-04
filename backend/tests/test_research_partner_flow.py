@@ -130,3 +130,25 @@ def test_welcome_mails_have_credentials_links_and_terms(client):
         assert must in p
     for must in (r["id"], r["password"], "research.html", "legal.html", "Researcher Terms", "front-running"):
         assert must in a
+
+
+def test_forgot_password_by_mobile_masks_email_and_resets(client):
+    import re, time
+    d = client.post("/api/research/admin/partners", json={"name": "Ravi Sharma", "mobile": "9876543210", "email": "ravi.sharma@gmail.com"}, headers=admin_headers()).json()
+    time.sleep(0.2); client.sent.clear()
+    rp.limiter.reset()
+    r = client.post("/api/research/account/forgot", json={"id": "9876543210"})
+    assert r.status_code == 200 and r.json()["email_hint"] == "r***a@g***.com" and "ravi.sharma" not in r.text
+    time.sleep(0.3)
+    code = re.search(r"letter-spacing:3px\">(\d{6})<", client.sent[-1][2]).group(1)
+    assert client.sent[-1][0] == "ravi.sharma@gmail.com"
+    assert client.post("/api/research/account/password/reset", json={"id": "9876543210", "otp": "000000", "new_password": "Newpass123"}).status_code == 422
+    assert client.post("/api/research/account/password/reset", json={"id": "9876543210", "otp": code, "new_password": "Newpass123"}).status_code == 200
+    rp.limiter.reset()
+    assert client.post("/api/research/account/login", json={"id": d["id"], "password": "Newpass123", "role": "partner"}).status_code == 200
+    assert client.post("/api/research/account/login", json={"id": d["id"], "password": d["password"], "role": "partner"}).status_code == 401
+    # unknown number: same reply, no hint, nothing sent
+    n = len(client.sent)
+    u = client.post("/api/research/account/forgot", json={"id": "9000000000"})
+    assert u.status_code == 200 and u.json()["email_hint"] is None
+    time.sleep(0.2); assert len(client.sent) == n

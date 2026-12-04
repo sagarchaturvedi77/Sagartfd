@@ -29,6 +29,7 @@ from database import (research_accounts_collection as accounts, research_audit_c
 from rate_limit import limiter
 from research_routes import SITE_URL, TEAM_EMAIL, _email, _fire, _rows, _validate_contact, _wrap
 import research_mail
+from html import escape
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/research", tags=["research-accounts"])
@@ -314,17 +315,60 @@ async def me(acc: dict = Depends(current_account)):
 
 
 class ResetIn(BaseModel):
-    email: str
+    email: Optional[str] = None
+    id: Optional[str] = None          # partner ID, mobile or e-mail (forgot-password flow)
     otp: str
     new_password: str
+
+
+def mask_email(e: str) -> str:
+    """ravi.sharma@gmail.com -> r***a@g***.com : enough to recognise, not enough to reuse."""
+    local, _, dom = e.partition("@")
+    host, _, tld = dom.rpartition(".")
+    l = local[0] + "***" + (local[-1] if len(local) > 2 else "")
+    return f"{l}@{host[:1]}***.{tld}"
+
+
+class ForgotIn(BaseModel):
+    id: str = Field(max_length=80)
+
+
+async def _find_by_ident(ident: str):
+    ident = ident.strip()
+    return await accounts.find_one({"$or": [{"id": ident.upper()}, {"mobile": ident}, {"email": ident.lower()}, {"code": ident.upper()}]})
+
+
+@router.post("/account/forgot")
+@limiter.limit("5/minute")
+async def forgot(request: Request, body: ForgotIn):
+    """Mobile / ID in -> 6-digit code to the registered e-mail; reply shows only a masked address."""
+    acc = await _find_by_ident(body.id)
+    if not acc or not acc.get("email"):
+        return {"ok": True, "email_hint": None}          # same reply either way
+    email = acc["email"]
+    code = "".join(secrets.choice("0123456789") for _ in range(6))
+    await otps.update_one({"email": email, "purpose": "reset"},
+                          {"$set": {"hash": hashlib.sha256((email + code).encode()).hexdigest(), "exp": _now() + timedelta(minutes=10), "tries": 0}}, upsert=True)
+    _fire(_email(email, "TFD Research Desk: password reset code",
+                 _wrap("Password reset", f'<p style="color:#33425c">Namaste {escape(acc["name"].split()[0])} ji, aapke password reset ka code: '
+                       f'<b style="font-size:22px;letter-spacing:3px">{code}</b></p>'
+                       '<p style="color:#33425c;font-size:13.5px">Ye code 10 minute tak chalega. Isse login page par daal kar naya password set karein. '
+                       'Agar aapne ye request nahi ki to is mail ko ignore karein; aapka purana password surakshit hai. Code kisi ko na batayein.</p>')))
+    return {"ok": True, "email_hint": mask_email(email)}
 
 
 @router.post("/account/password/reset")
 @limiter.limit("5/minute")
 async def reset_password(request: Request, body: ResetIn):
-    email = body.email.strip().lower()
+    if body.id:
+        found = await _find_by_ident(body.id)
+        email = (found or {}).get("email") or ""
+    else:
+        email = (body.email or "").strip().lower()
     if not strong_password(body.new_password):
         raise HTTPException(422, "Password needs 8+ characters with letters and numbers.")
+    if not email:
+        raise HTTPException(422, "Incorrect code.")
     await _check_otp(email, "reset", body.otp)
     res = await accounts.update_one({"email": email}, {"$set": {"password_hash": hash_password(body.new_password), "failed_logins": 0, "locked_until": None}})
     if not res.matched_count:
