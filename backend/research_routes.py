@@ -24,6 +24,8 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 import research_cashfree as rcf
+from research_kyc import KycFields, vet_client
+import research_ledger
 from research_cashfree import CashfreeError
 from cashfree_client import new_order_id
 from database import payment_orders_collection, research_leads_collection, research_orders_collection, research_partners_collection
@@ -74,6 +76,16 @@ def _fire(coro):
     asyncio.ensure_future(_safe())
 
 
+def kyc_block(rec: dict) -> str:
+    """Mail paragraph for a client whose KYC was not found in the KRA records; empty when KYC is fine or was not checked."""
+    if rec.get("kyc_ok") or rec.get("kra_status") in (None, "unchecked") or not rec.get("kyc_token"):
+        return ""
+    ref = rec.get("order_id") or rec.get("subscription_id") or ""
+    url = f"{SITE_URL}/client-kyc.html?ref={ref}&t={rec['kyc_token']}"
+    return ('<p style="color:#33425c;line-height:1.6">One more step: we could not find a completed KYC for your PAN in the KYC Registration Agency (KRA) records. '
+            f'As required by SEBI, please complete it here: <a href="{escape(url)}">complete my KYC</a>. Research delivery continues once it is verified.</p>')
+
+
 async def partner_cc(referral: Optional[str]) -> list[str]:
     """E-mail of the active partner who owns this referral code, so every client mail is copied to them."""
     code = (referral or "").strip().upper()
@@ -118,7 +130,7 @@ def _validate_contact(name: str, mobile: str, email: Optional[str]):
 
 # ───────────────────────── subscriptions (Cashfree) ─────────────────────────
 
-class OrderIn(BaseModel):
+class OrderIn(KycFields):
     plan_id: str
     months: int
     coupon: Optional[str] = None
@@ -155,6 +167,7 @@ async def create_research_order(request: Request, body: OrderIn):
     if price["daily"]:
         raise HTTPException(422, "Daily AutoPay plans need Cashfree Subscriptions — please choose a monthly plan for now.")
 
+    kyc = await vet_client(body, body.name)
     order_id = new_order_id("RES")
     customer_id = "res_" + uuid.uuid4().hex[:16]
     backend = os.environ.get("BACKEND_PUBLIC_URL", "").rstrip("/")
@@ -173,7 +186,7 @@ async def create_research_order(request: Request, body: OrderIn):
     now = _now()
     doc = {"id": str(uuid.uuid4()), "order_id": order_id, "status": "created", "created_at": now, "paid_at": None,
            "price": price, "name": body.name.strip(), "mobile": body.mobile, "email": body.email.lower(),
-           "city": body.city, "state": body.state, "referral": (body.referral or "").upper() or None}
+           "city": body.city, "state": body.state, "referral": (body.referral or "").upper() or None, **kyc}
     await research_orders_collection.insert_one(doc)
     await payment_orders_collection.insert_one({
         "id": str(uuid.uuid4()), "order_id": order_id, "cf_order_id": cf.get("cf_order_id"),
@@ -191,12 +204,17 @@ async def _mark_paid(order_id: str, cf_payment_id: Optional[str]):
     if not res:
         return  # already processed -> idempotent
     p = res["price"]
+    try:
+        await research_ledger.record(f"order:{order_id}", res.get("referral"), p["net"], order_id, "order")
+    except Exception:
+        logger.exception("commission record failed for %s", order_id)
     summary = {"Order": order_id, "Plan": p["plan_name"], "Period": "Daily" if p["daily"] else f'{p["months"]} month(s)',
                "Amount paid (incl. GST)": f'Rs {p["total"]}'}
     cc = await partner_cc(res.get("referral"))
     _fire(_email(res["email"], "Your TFD Research Desk subscription is confirmed",
                  _wrap(f'Thank you, {res["name"].split()[0]}!',
                        f'<p style="color:#33425c;line-height:1.6">Your payment was received. Research views will be sent to your WhatsApp number ending {escape(res["mobile"][-2:])}.</p>'
+                       + kyc_block(res) +
                        f'<table>{_rows(summary)}</table>'), cc))
     _team("order", f'New paid research subscription — {p["plan_name"]}',
                  _wrap("New subscription", f'<table>{_rows({**summary, "Name": res["name"], "Mobile": res["mobile"], "Email": res["email"], "City": res.get("city") or "-", "Referral": res.get("referral") or "-"})}</table>'))
@@ -324,6 +342,12 @@ async def whatsapp_incoming(request: Request):
         return {"ok": True}
     for entry in payload.get("entry", []):
         for ch in entry.get("changes", []):
+            for st in (ch.get("value") or {}).get("statuses", []) or []:
+                try:
+                    from research_ops import apply_receipt
+                    await apply_receipt(st.get("id", ""), st.get("status", ""), (st.get("errors") or [{}])[0].get("title", ""))
+                except Exception:
+                    logger.exception("delivery receipt failed")
             for m in (ch.get("value") or {}).get("messages", []) or []:
                 text = ((m.get("text") or {}).get("body") or "").strip()
                 if text.upper() == "STOP":

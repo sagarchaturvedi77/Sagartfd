@@ -90,3 +90,12 @@ research_accounts_collection = db["research_accounts"]   # partners + researcher
 research_kyc_collection = db["research_kyc"]             # encrypted KYC documents
 research_otp_collection = db["research_otps"]
 research_audit_collection = db["research_audit"]
+
+# Research Desk operations: calls, per-client delivery log, partner commission ledger, payouts, refunds, contests, client KYC submissions
+research_calls_collection = db["research_calls"]
+research_deliveries_collection = db["research_deliveries"]
+research_commissions_collection = db["research_commissions"]
+research_payouts_collection = db["research_payouts"]
+research_refunds_collection = db["research_refunds"]
+research_contests_collection = db["research_contests"]
+research_client_kyc_collection = db["research_client_kyc"]

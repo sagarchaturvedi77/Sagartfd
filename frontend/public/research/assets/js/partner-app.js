@@ -7,6 +7,7 @@ const S0 = sess.get("tfd_partner_session",null);
 let P = S0 && store.get("tfd_partners",[]).find(x=>x.id===S0.id);
 if(!P || P.status==="suspended" || P.status!=="active"){ sess.del("tfd_partner_session"); location.replace("partner-login.html"); return; }
 
+if(A.IS_DEMO && !document.getElementById("demoBar")){ const b=document.createElement("div"); b.id="demoBar"; b.style.cssText="background:#0A1B33;color:#FFD27A;text-align:center;font:600 13px Inter,sans-serif;padding:8px 12px;position:sticky;top:0;z-index:50"; b.textContent="DEMO ACCOUNT — sample data only. Nothing here is real money or a real client."; document.body.prepend(b); }
 const base = location.href.replace(/[^/]*$/,"");
 const linkOf = code => base+"index.html?ref="+code;
 const myOrders = () => ordersOfPartner(P);
@@ -27,7 +28,7 @@ const waLink = (num, text) => "https://wa.me/"+(num?"91"+num:"")+"?text="+encode
 
 /* ---------- KYC reminder (admin-created partners) ---------- */
 function kycBanner(){
-  const pend = T.BACKEND_AUTH ? P.kycPending : false; let b=document.getElementById("kycBar");
+  const pend = (T.BACKEND_AUTH && !A.IS_DEMO) ? P.kycPending : false; let b=document.getElementById("kycBar");
   if(!pend){ b&&b.remove(); return; }
   if(!b){ b=document.createElement("div"); b.id="kycBar"; b.className="note"; b.style.cssText="margin:0 0 14px;text-align:left"; const t=document.getElementById("t-ov"); t&&t.parentNode.insertBefore(b,t); }
   b.innerHTML='<b>Complete your KYC to start receiving commission.</b> Add your PAN, Aadhaar, bank details and sign the Partner Agreement. <a class="btn btn-primary sm" style="margin-left:8px" href="partner-kyc.html">Complete KYC</a>';
@@ -46,7 +47,7 @@ function chrome(){
 }
 $$(".pside button[data-t]").forEach(b=>b.onclick=()=>gotoTab(b.dataset.t));
 function gotoTab(t){ $$(".pside button[data-t]").forEach(x=>x.classList.toggle("on",x.dataset.t===t)); $$(".ptab").forEach(x=>x.classList.toggle("on",x.id==="t-"+t)); window.scrollTo({top:0}); }
-$("#logout").onclick=()=>{ sess.del("tfd_partner_session"); location.href="partner-login.html"; };
+$("#logout").onclick=()=>{ if(A.IS_DEMO){ try{ Object.keys(sessionStorage).filter(k=>k.startsWith("demo:")).forEach(k=>sessionStorage.removeItem(k)); sessionStorage.removeItem("tfd_demo_partner"); }catch(e){} } sess.del("tfd_partner_session"); location.href="partner-login.html"; };
 function printTab(id){ const el=$("#"+id); el.classList.add("print-this"); window.print(); setTimeout(()=>el.classList.remove("print-this"),500); }
 
 /* ---------- calculations ---------- */
@@ -105,6 +106,25 @@ function ov(){
   <div class="two"><div class="card"><h3>Follow-ups due ${due.length?`<span class="badge warn">${due.length}</span>`:""}</h3>${due.length?`<div class="tbl"><table><tbody>${due.slice(0,6).map(l=>`<tr><td><b>${esc(l.name)}</b><div class="hint">${esc(l.status)} · due ${dateIN(l.follow)}</div></td><td><a class="btn btn-ghost sm" target="_blank" rel="noopener" data-wa="${l.id}" href="${leadWA(l)}">WhatsApp</a></td></tr>`).join("")}</tbody></table></div>`:empty("Nothing due today. 🎉")}</div>
    <div class="card"><h3>Top team members</h3>${top.length?`<div class="tbl"><table><tbody>${top.map(({m,s})=>`<tr><td><b>${esc(m.name)}</b><div class="hint">${s.clients} client${s.clients===1?"":"s"}</div></td><td style="text-align:right"><b>${inr(s.comm)}</b><div class="hint">commission generated</div></td></tr>`).join("")}</tbody></table></div>`:empty("Build your team to see rankings here.")}</div></div>`;
   $("#dlAll").onclick = dlClients;
+  if(T.BACKEND_AUTH && !A.IS_DEMO) liveCard();
+}
+
+/* LIVE data from the server (commission ledger, payouts, masked client list, contests) when the backend is on */
+async function liveCard(){
+  const tk=(S0||{}).token, g=p=>T.apiX("/api/research/ops"+p,{method:"GET",token:tk});
+  const [s,l,c]=await Promise.all([g("/partner/summary"),g("/partner/leads"),g("/partner/contests")]);
+  const root=$("#t-ov"); if(!root || !s.ok) return;
+  const k=root.querySelector(".kpis"); if(k) k.remove();            /* the demo tiles read this browser's storage, not the server */
+  const d=x=>x?new Date(x).toLocaleDateString("en-IN",{day:"numeric",month:"short"}):"-";
+  const ents=s.data.entries.slice(0,8), leads=l.ok?l.data.slice(0,10):[], cts=c.ok?c.data:[];
+  const html=`<div id="liveCard"><div class="kpis"><div class="dcard"><span>Commission earned (${Math.round(s.data.share*100)}%)</span><b style="color:var(--green-d)">${inr(s.data.earned)}</b></div>
+   <div class="dcard"><span>Paid to your bank</span><b>${inr(s.data.paid)}</b></div><div class="dcard"><span>Pending payout</span><b>${inr(s.data.balance)}</b><span>Paid monthly to your verified bank account</span></div>
+   <div class="dcard"><span>Clients &amp; leads</span><b>${l.ok?l.data.length:0}</b></div></div>
+   <div class="two"><div class="card"><h3>Recent commission</h3>${ents.length?`<div class="tbl"><table><tbody>${ents.map(e=>`<tr><td>${d(e.at)}</td><td>${esc(e.kind)}${e.net<0?" (reversed)":""}</td><td style="text-align:right;color:${e.amount<0?"#b42318":"inherit"}">${inr(e.amount)}</td></tr>`).join("")}</tbody></table></div>`:empty("Commission appears here after your clients pay.")}</div>
+   <div class="card"><h3>Your clients &amp; leads</h3>${leads.length?`<div class="tbl"><table><tbody>${leads.map(x=>`<tr><td>${esc(x.name)}</td><td>${esc(x.plan||"-")}</td><td><span class="badge">${esc(x.status)}</span></td><td>${d(x.at)}</td></tr>`).join("")}</tbody></table></div>`:empty("Clients who join through your link or code will show here (names are masked).")}</div></div>
+   ${cts.map(x=>`<div class="card"><h3>${esc(x.title)} <span class="hint">${esc(x.start)} → ${esc(x.end)}</span></h3><p class="hint">Reward: ${esc(x.reward||"-")} · Your rank: <b>${x.my_rank||"-"}</b> (${x.my_score})</p>${x.top.length?`<div class="tbl"><table><tbody>${x.top.map(r=>`<tr><td>${r.rank}</td><td>${esc(r.name)}</td><td>${r.score}</td></tr>`).join("")}</tbody></table></div>`:""}</div>`).join("")}</div>`;
+  const old=$("#liveCard"); if(old) old.remove();
+  const h=root.querySelector(".psub"); (h||root).insertAdjacentHTML(h?"afterend":"afterbegin", html);
 }
 function contestMini(c){
   const sc = contestScore(c,P), tgt = (c.tiers||[]).map(x=>x.target).sort((a,b)=>a-b).find(x=>x>sc) || (c.tiers||[]).slice(-1)[0]?.target || 1;

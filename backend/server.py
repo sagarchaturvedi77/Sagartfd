@@ -676,6 +676,9 @@ app.include_router(research_autopay_router)
 from research_partner import router as research_partner_router
 app.include_router(research_partner_router)
 
+from research_ops import router as research_ops_router
+app.include_router(research_ops_router)
+
 app.add_middleware(
     CORSMiddleware,
     allow_credentials=True,

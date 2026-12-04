@@ -56,16 +56,17 @@
     </div>
   </div>
 </div>
-<script src="assets/js/config.js"></script><script src="assets/js/art.js"></script><script src="assets/js/site.js"></script>
+<script src="assets/js/config.js"></script><script src="assets/js/art.js"></script><script src="assets/js/site.js"></script><script src="assets/js/demo-data.js"></script>
 <script>
 (function(){
 const {$,store,sess,sha,T,mirrorPartner} = TFDApp;
-if(sess.get("tfd_partner_session",null)) location.replace("partner-dashboard.html");
+TFDDemo.fromAdmin().then(ok=>{ if(ok||sess.get("tfd_partner_session",null)) location.replace("partner-dashboard.html"); });
 const find = id => store.get("tfd_partners",[]).find(x=>x.id.toLowerCase()===id.toLowerCase()||x.mobile===id||x.email.toLowerCase()===id.toLowerCase()||x.code===id.toUpperCase());
 $("#lf").addEventListener("submit",async e=>{
   e.preventDefault(); $("#lerr").textContent="";
   const id=$("#lid").value.trim(), pw=$("#lpw").value;
   if(!id||!pw){ $("#lerr").textContent="Enter your login ID and password."; return; }
+  if(await TFDDemo.try(id,pw)){ location.href="partner-dashboard.html"; return; }
   if(T.BACKEND_AUTH){
     const r = await T.apiX("/api/research/account/login",{ body:{ id, password:pw, role:"partner" } });
     if(!r.ok){ $("#lerr").textContent=T.errText(r,"Incorrect ID or password."); return; }
