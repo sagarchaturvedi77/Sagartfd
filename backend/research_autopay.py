@@ -112,8 +112,8 @@ async def subscribe(request: Request, body: SubscribeIn):
         kind, amount, max_amount, schedule = "daily", price["total"], price["total"], None
         auth_amount, auth_refund = 1, True                           # Re 1 verification, refunded
     else:
-        if price["daily"] or body.months < 1:
-            raise HTTPException(422, "Instalments are available for 1, 3 and 6 month plans.")
+        if price["daily"] or body.months != 1:
+            raise HTTPException(422, "Instalments are available on the 1-month plan only; 3 and 6 month plans are paid in full.")
         kind = "inst"
         schedule = instalment_schedule(price["total"], body.months, today)
         amount, max_amount = None, max(i["amount"] for i in schedule)

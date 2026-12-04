@@ -27,7 +27,7 @@ window.TFD = {
   },
 
   /* Instalments: client pays 1/N now, the rest are auto-debited (UPI AutoPay / e-NACH / card mandate set up in the same checkout). */
-  INSTALLMENTS: { count: 2, minMonths: 1, graceDays: 3 },
+  INSTALLMENTS: { count: 2, minMonths: 1, maxMonths: 1, graceDays: 3 },
   AUTOPAY_METHODS: ["UPI AutoPay", "e-NACH (net banking / debit card)", "Credit / debit card mandate"],
   DAILY_NOTE: "Debited once on each market day (Mon–Fri, excluding exchange holidays) until you cancel. Cancel anytime by replying STOP on WhatsApp.",
 

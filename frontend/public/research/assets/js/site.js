@@ -22,7 +22,7 @@ const sess = {
 function getRef(){ const r=store.get("tfd_ref",null); return (r && Date.now()-r.at < 30*864e5) ? r.code : null; }
 
 /* ---------- pricing ---------- */
-/* months: 0 = daily, 1/3/6 = period. mode: "full" | "inst" (2 instalments, any period plan) | "daily" (daily AutoPay) */
+/* months: 0 = daily, 1/3/6 = period. mode: "full" | "inst" (2 instalments, 1-month plan only) | "daily" (daily AutoPay) */
 function planPrice(plan, months, coupon, mode){
   const b = T.BILLING[months], daily = !!b.daily;
   let full, fee;
@@ -37,7 +37,7 @@ function planPrice(plan, months, coupon, mode){
   const net = fee - couponOff;
   const gst = Math.round(net * T.GST);
   const total = net + gst;
-  mode = daily ? "daily" : (mode==="inst" && months >= T.INSTALLMENTS.minMonths ? "inst" : "full");
+  mode = daily ? "daily" : (mode==="inst" && months >= T.INSTALLMENTS.minMonths && months <= T.INSTALLMENTS.maxMonths ? "inst" : "full");
   let schedule;
   if(mode==="inst"){
     const n = T.INSTALLMENTS.count, step = months / n * 30;       // days between debits
