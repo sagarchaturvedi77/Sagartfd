@@ -15,10 +15,10 @@ def vet(pan, name="Ravi Sharma", dob="1990-05-01", remote=None, monkeypatch=None
     return asyncio.run(rk.vet_client(rk.KycFields(pan=pan, dob=dob, address="x", pin="462001"), name))
 
 
-def test_not_configured_skips_check_but_stores_masked(monkeypatch):
-    monkeypatch.delenv("RESEARCH_VERIFY_CLIENT_ID", raising=False)
+def test_no_kra_config_stores_masked_and_unchecked(monkeypatch):
+    monkeypatch.delenv("RESEARCH_KRA_URL", raising=False)
     out = vet("ABCDE1234F")
-    assert out["pan_status"] == "not_checked" and out["pan_masked"] == "XXXXX1234F"
+    assert out["kra_status"] == "unchecked" and out["pan_masked"] == "XXXXX1234F" and out["kyc_ok"] is False
 
 
 def test_bad_format_and_underage_rejected(monkeypatch):
@@ -34,19 +34,14 @@ def test_required_flag(monkeypatch):
         asyncio.run(rk.vet_client(rk.KycFields(), "Ravi Sharma"))
 
 
-def test_verified_mismatch_invalid_and_outage(monkeypatch):
-    monkeypatch.setenv("RESEARCH_VERIFY_CLIENT_ID", "a"); monkeypatch.setenv("RESEARCH_VERIFY_SECRET", "b")
-    ok = vet("ABCDE1234F", remote=lambda p, n: _co({"http": 200, "valid": True, "name_match_result": "DIRECT_MATCH", "registered_name": "RAVI SHARMA"}), monkeypatch=monkeypatch)
-    assert ok["pan_status"] == "verified"
-    with pytest.raises(HTTPException) as e:
-        vet("ABCDE1234F", remote=lambda p, n: _co({"http": 200, "valid": True, "name_match_result": "NO_MATCH"}), monkeypatch=monkeypatch)
-    assert "name" in e.value.detail
-    with pytest.raises(HTTPException):
-        vet("ABCDE1234F", remote=lambda p, n: _co({"http": 200, "valid": False}), monkeypatch=monkeypatch)
+def test_vet_runs_kra_check(monkeypatch):
+    monkeypatch.setenv("RESEARCH_KRA_URL", "http://x"); monkeypatch.setenv("RESEARCH_KRA_KEY", "k")
 
-    async def boom(p, n):
-        raise RuntimeError("down")
-    assert vet("ABCDE1234F", remote=boom, monkeypatch=monkeypatch)["pan_status"] == "unverified"
+    async def ok(pan):
+        return {"kyc_status": "KYC VERIFIED"}
+    monkeypatch.setattr(rk, "_kra_remote", ok)
+    out = vet("ABCDE1234F")
+    assert out["kra_status"] == "validated" and out["kyc_ok"] is True and "pan_status" not in out
 
 
 async def _co(v):
