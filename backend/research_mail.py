@@ -79,8 +79,8 @@ def _steps(items) -> str:
             + "".join(f"<li>{i}</li>" for i in items) + "</ol>")
 
 
-_HELP = (f'<p style="color:#33425c;font-size:13.5px">Koi sawaal ho to is mail ka reply karein ya {escape(TEAM_EMAIL)} par likhein. '
-         'Is mail ko sambhal kar rakhein: isme aapke account ki jaankari aur terms hain. Company signature aur seal ke saath agreement ki PDF bhi isi mail mein lagi hai.</p>')
+_HELP = (f'<p style="color:#33425c;font-size:13.5px">Questions? Just reply to this e-mail or write to {escape(TEAM_EMAIL)}. '
+         'Please keep this e-mail safe: it has your account details and the terms. A PDF copy of the agreement, with the company signature and seal, is attached.</p>')
 
 
 def partner_welcome(acc: dict, link: str, password: str | None = None) -> tuple[str, str]:
@@ -92,36 +92,36 @@ def partner_welcome(acc: dict, link: str, password: str | None = None) -> tuple[
     rows.update({"Partner code": acc["code"], "Your unique referral link": link})
     if acc.get("status") == "pending":
         rows["Account status"] = "Pending approval (we will confirm by e-mail)"
-    body = (f'<p style="color:#33425c;font-size:14.5px;line-height:1.6">Namaste {escape(first)} ji, TFD Research Desk partner family mein aapka swagat hai! '
-            'Aap ab hamare research plans apne contacts tak pahuncha kar commission kama sakte hain.</p>'
+    body = (f'<p style="color:#33425c;font-size:14.5px;line-height:1.6">Dear {escape(first)}, welcome to the TFD Research Desk partner family! '
+            'You can now introduce our research plans to your contacts and earn commission on every client you bring.</p>'
             f'<table>{_rows(rows)}</table>'
-            + _btn(PARTNER_LOGIN, "Partner login kholein")
-            + '<h3 style="margin:18px 0 4px;color:#0E1B2C;font-size:15px">Shuruaat kaise karein</h3>'
+            + _btn(PARTNER_LOGIN, "Open partner login")
+            + '<h3 style="margin:18px 0 4px;color:#0E1B2C;font-size:15px">How to get started</h3>'
             + _steps([
-                "Upar diye button se login karein" + (" aur pehle login par password badal lein." if password else "."),
-                "Dashboard se apna referral link copy karein. Jis client ko aapke link se plan milega, wo aapke naam par juda hoga.",
-                "Client ko sirf TFD ki website par hi payment karne ko kahein. Aap khud paisa ya documents na lein.",
-                "Koi stock call, tip ya return ka vaada na dein. Niyam neeche diye terms mein hain."])
-            + ('<p style="color:#33425c;font-size:13.5px">Aapki KYC aur bank details abhi baaki hain. Hamari team aapse sampark karegi; tab tak commission payout shuru nahi hoga.</p>'
+                "Sign in with the button above" + (" and change your password at your first login." if password else "."),
+                "Copy your referral link from the dashboard. Every client who buys through your link is credited to you.",
+                "Ask clients to pay only on the TFD website. Never collect money or documents yourself.",
+                "Never give stock calls or tips, and never promise returns. The rules are in the terms below."])
+            + ('<p style="color:#33425c;font-size:13.5px">Your KYC and bank details are still pending. Please complete them from your partner dashboard; commission payouts start only after KYC is verified.</p>'
                if acc.get("kyc_pending") else "")
             + _terms_html("Partner Agreement (v1.0)", PARTNER_TERMS)
-            + f'<p style="font-size:13px;color:#33425c;margin-top:12px">Risk disclosure, refund aur privacy policy: <a href="{escape(LEGAL_URL)}">{escape(LEGAL_URL)}</a></p>'
+            + f'<p style="font-size:13px;color:#33425c;margin-top:12px">Risk disclosure, refund and privacy policy: <a href="{escape(LEGAL_URL)}">{escape(LEGAL_URL)}</a></p>'
             + _HELP)
-    return "Welcome to TFD Research Desk: aapka partner account", _wrap(f"Welcome, {first}!", body)
+    return "Welcome to TFD Research Desk: your partner account", _wrap(f"Welcome, {first}!", body)
 
 
 def researcher_welcome(acc: dict, password: str) -> tuple[str, str]:
     first = acc["name"].split()[0]
     rows = {"Researcher ID": acc["id"], "Temporary password": password, "Login page": RESEARCHER_LOGIN}
-    body = (f'<p style="color:#33425c;font-size:14.5px;line-height:1.6">Namaste {escape(first)} ji, TFD Research Desk team mein aapka swagat hai! '
-            'Aapka researcher account taiyar hai.</p>'
+    body = (f'<p style="color:#33425c;font-size:14.5px;line-height:1.6">Dear {escape(first)}, welcome to the TFD Research Desk team! '
+            'Your researcher account is ready.</p>'
             f'<table>{_rows(rows)}</table>'
-            + _btn(RESEARCHER_LOGIN, "Researcher login kholein")
-            + '<h3 style="margin:18px 0 4px;color:#0E1B2C;font-size:15px">Shuruaat kaise karein</h3>'
-            + _steps(["Upar diye button se login karein aur pehle login par password badal lein.",
-                      "Calls sirf portal ke through publish karein, har call ke saath rationale, entry, target aur stop-loss ke saath.",
-                      "Neeche diye conduct niyam dhyan se padh lein."])
+            + _btn(RESEARCHER_LOGIN, "Open researcher login")
+            + '<h3 style="margin:18px 0 4px;color:#0E1B2C;font-size:15px">How to get started</h3>'
+            + _steps(["Sign in with the button above and change your password at your first login.",
+                      "Publish calls only through the portal, each with its rationale, entry, target and stop-loss.",
+                      "Please read the conduct rules below carefully."])
             + _terms_html("Researcher Terms (v1.0)", RESEARCHER_TERMS)
-            + f'<p style="font-size:13px;color:#33425c;margin-top:12px">Risk disclosure aur policies: <a href="{escape(LEGAL_URL)}">{escape(LEGAL_URL)}</a></p>'
+            + f'<p style="font-size:13px;color:#33425c;margin-top:12px">Risk disclosure and policies: <a href="{escape(LEGAL_URL)}">{escape(LEGAL_URL)}</a></p>'
             + _HELP)
-    return "Welcome to TFD Research Desk: aapka researcher account", _wrap(f"Welcome, {first}!", body)
+    return "Welcome to TFD Research Desk: your researcher account", _wrap(f"Welcome, {first}!", body)

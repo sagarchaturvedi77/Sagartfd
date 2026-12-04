@@ -345,11 +345,11 @@ async def complete_kyc(
     first = acc["name"].split()[0]
     agr = {"as": signed_name.strip(), "at": _now(), "ip": request.client.host if request.client else None}
     signed_pdf = generate_agreement_pdf("partner", {**acc, "code": acc.get("code")}, agr)
-    _fire(_deliver(acc["email"], "TFD Research Desk: aapki KYC mil gayi",
-                   _wrap("KYC received", f'<p style="color:#33425c;font-size:14.5px;line-height:1.6">Namaste {escape(first)} ji, aapki KYC aur Partner Agreement (v1.0) hamein mil gayi hai. '
-                         'Hamari team documents check karegi. Commission payout verified bank account mein hi hoga.</p>'
+    _fire(_deliver(acc["email"], "TFD Research Desk: we have received your KYC",
+                   _wrap("KYC received", f'<p style="color:#33425c;font-size:14.5px;line-height:1.6">Dear {escape(first)}, we have received your KYC and your signed Partner Agreement (v1.0). '
+                         'Our team will verify your documents. Commission is paid only to your verified bank account.</p>'
                          f'<table>{_rows({"Partner ID": acc["id"], "PAN": mask(pan, 3), "Bank account": mask(bank_account, 4), "Signed as": signed_name.strip()})}</table>'
-                         '<p style="color:#33425c;font-size:13.5px">Signed Partner Agreement (company signature aur seal ke saath) is mail ke saath PDF mein lagi hai. Isse sambhal kar rakhein.</p>'), acc["id"], "kyc",
+                         '<p style="color:#33425c;font-size:13.5px">Your signed Partner Agreement, with the company signature and seal, is attached as a PDF. Please keep it safe.</p>'), acc["id"], "kyc",
                    [(f"TFD-Partner-Agreement-{acc['id']}-signed.pdf", signed_pdf)]))
     _fire(_deliver(TEAM_EMAIL, "Partner KYC submitted", _wrap("Partner KYC submitted", f'<table>{_rows({"ID": acc["id"], "Name": acc["name"], "Mobile": acc["mobile"], "PAN": mask(pan, 3)})}</table>'), acc["id"], "kyc-team"))
     updated = await accounts.find_one({"id": acc["id"]})
@@ -434,10 +434,10 @@ async def forgot(request: Request, body: ForgotIn):
     await otps.update_one({"email": email, "purpose": "reset"},
                           {"$set": {"hash": hashlib.sha256((email + code).encode()).hexdigest(), "exp": _now() + timedelta(minutes=10), "tries": 0}}, upsert=True)
     _fire(_deliver(email, "TFD Research Desk: password reset code",
-                 _wrap("Password reset", f'<p style="color:#33425c">Namaste {escape(acc["name"].split()[0])} ji, aapke password reset ka code: '
+                 _wrap("Password reset", f'<p style="color:#33425c">Dear {escape(acc["name"].split()[0])}, your password reset code is: '
                        f'<b style="font-size:22px;letter-spacing:3px">{code}</b></p>'
-                       '<p style="color:#33425c;font-size:13.5px">Ye code 10 minute tak chalega. Isse login page par daal kar naya password set karein. '
-                       'Agar aapne ye request nahi ki to is mail ko ignore karein; aapka purana password surakshit hai. Code kisi ko na batayein.</p>')))
+                       '<p style="color:#33425c;font-size:13.5px">This code is valid for 10 minutes. Enter it on the login page to set a new password. '
+                       'If you did not ask for this, ignore this e-mail; your current password stays safe. Never share this code with anyone.</p>')))
     return {"ok": True, "email_hint": mask_email(email)}
 
 
@@ -559,7 +559,7 @@ async def admin_test_email(body: TestMailIn, admin: dict = Depends(require_admin
     """Send a one-line test mail so you can confirm the server's mail setup before launch."""
     to = body.to.strip().lower()
     _validate_contact("xx", "9999999999", to)
-    mail = await _deliver(to, "TFD Research Desk: test mail", _wrap("Mail setup works", '<p style="color:#33425c">Ye ek test mail hai. Ye mil gayi to partner aur researcher ke welcome mail bhi pahunchenge.</p>'), "", "test")
+    mail = await _deliver(to, "TFD Research Desk: test mail", _wrap("Mail setup works", '<p style="color:#33425c">This is a test e-mail. If you received it, partner and researcher welcome e-mails will be delivered too.</p>'), "", "test")
     return {"configured": email_configured(), **mail}
 
 
