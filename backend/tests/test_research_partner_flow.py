@@ -189,3 +189,14 @@ def test_admin_created_partner_completes_kyc_and_mail_status(client, monkeypatch
     monkeypatch.setattr(rp, "_send_email", lambda *a, **k: (False, "boom"))
     bad = client.post("/api/research/admin/researchers", json={"name": "Anil Verma", "mobile": "9123456780", "email": "anil@example.com"}, headers=admin_headers()).json()
     assert bad["email_sent"] is False and "boom" in bad["email_note"] and bad["password"]
+
+
+def test_team_alerts_default_to_new_partner_only(monkeypatch):
+    from research_routes import team_notify_enabled
+    monkeypatch.delenv("RESEARCH_TEAM_NOTIFY", raising=False)
+    assert team_notify_enabled("partner")
+    assert not any(team_notify_enabled(k) for k in ("order", "autopay", "autopay_fail", "lead", "kyc", "stop"))
+    monkeypatch.setenv("RESEARCH_TEAM_NOTIFY", "partner,autopay_fail")
+    assert team_notify_enabled("autopay_fail") and not team_notify_enabled("order")
+    monkeypatch.setenv("RESEARCH_TEAM_NOTIFY", "all")
+    assert team_notify_enabled("lead")

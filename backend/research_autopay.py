@@ -24,7 +24,7 @@ import research_cashfree as rcf
 from database import research_state_collection, research_subscriptions_collection
 from rate_limit import limiter
 from research_pricing import PricingError, compute_price, instalment_amounts
-from research_routes import SITE_URL, TEAM_EMAIL, _email, _fire, _payments_open, _rows, _validate_contact, _wrap
+from research_routes import _team, SITE_URL, TEAM_EMAIL, _email, _fire, _payments_open, _rows, _validate_contact, _wrap
 from whatsapp_service import send_template, whatsapp_configured
 
 logger = logging.getLogger(__name__)
@@ -154,7 +154,7 @@ async def _activate(sub: dict):
                  _wrap(f'You\'re all set, {res["name"].split()[0]}!',
                        f'<p style="color:#33425c;line-height:1.6">Your AutoPay mandate is active. You will receive a pre-debit notification before each debit. '
                        f'You can stop AutoPay any time by replying STOP on WhatsApp or writing to {TEAM_EMAIL}.</p><table>{_rows(info)}</table>')))
-    _fire(_email(TEAM_EMAIL, "New AutoPay subscriber", _wrap("New AutoPay", f'<table>{_rows({**info, "Name": res["name"], "Mobile": res["mobile"], "Email": res["email"], "Referral": res.get("referral") or "-", "Cancel link (keep private)": cancel})}</table>')))
+    _team("autopay", "New AutoPay subscriber", _wrap("New AutoPay", f'<table>{_rows({**info, "Name": res["name"], "Mobile": res["mobile"], "Email": res["email"], "Referral": res.get("referral") or "-", "Cancel link (keep private)": cancel})}</table>'))
     if whatsapp_configured():
         tpl = os.environ.get("WHATSAPP_WELCOME_TEMPLATE", "hello_world")
         _fire(send_template(res["mobile"], tpl, "en_US" if tpl == "hello_world" else os.environ.get("WHATSAPP_WELCOME_LANG", "en"),
@@ -203,7 +203,7 @@ async def cancel(request: Request, subscription_id: str, token: str = ""):
     except CashfreeError:
         raise HTTPException(502, "Could not cancel right now — please write to " + TEAM_EMAIL)
     await research_subscriptions_collection.update_one({"subscription_id": subscription_id}, {"$set": {"status": "cancelled", "cancelled_at": datetime.now(timezone.utc)}})
-    _fire(_email(TEAM_EMAIL, "AutoPay cancelled", _wrap("AutoPay cancelled", f"<p>{subscription_id} — {sub['name']} cancelled their mandate.</p>")))
+    _team("autopay", "AutoPay cancelled", _wrap("AutoPay cancelled", f"<p>{subscription_id} — {sub['name']} cancelled their mandate.</p>"))
     return {"ok": True, "status": "cancelled"}
 
 
@@ -247,7 +247,7 @@ async def webhook(request: Request):
         newstat = {"SUBSCRIPTION_PAYMENT_SUCCESS": "paid", "SUBSCRIPTION_PAYMENT_FAILED": "failed"}.get(etype, "cancelled")
         await research_subscriptions_collection.update_one({"subscription_id": sub_id, "charges.payment_id": pid}, {"$set": {"charges.$.status": newstat}})
         if newstat == "failed":
-            _fire(_email(TEAM_EMAIL, "AutoPay debit failed", _wrap("Debit failed", f"<p>{sub_id} — {sub['name']} ({sub['mobile']}). Payment {pid}. Pause their research and contact them.</p>")))
+            _team("autopay_fail", "AutoPay debit failed", _wrap("Debit failed", f"<p>{sub_id} — {sub['name']} ({sub['mobile']}). Payment {pid}. Pause their research and contact them.</p>"))
     return {"status": "processed"}
 
 

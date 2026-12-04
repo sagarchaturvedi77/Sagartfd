@@ -49,6 +49,21 @@ def _now():
     return datetime.now(timezone.utc)
 
 
+_TEAM_KINDS = lambda: {k.strip() for k in os.environ.get("RESEARCH_TEAM_NOTIFY", "partner").split(",") if k.strip()}
+
+
+def team_notify_enabled(kind: str) -> bool:
+    """Which internal alerts reach TEAM_EMAIL. Default: only new-partner registrations.
+    Set RESEARCH_TEAM_NOTIFY=partner,order,autopay,autopay_fail,lead,kyc,stop (any mix) to switch more on."""
+    k = _TEAM_KINDS()
+    return kind in k or "all" in k
+
+
+def _team(kind: str, subject: str, html: str):
+    if team_notify_enabled(kind):
+        _fire(_email(TEAM_EMAIL, subject, html))
+
+
 def _fire(coro):
     """Run a side-effect (email/WhatsApp) without making the request wait or fail."""
     async def _safe():
@@ -172,8 +187,8 @@ async def _mark_paid(order_id: str, cf_payment_id: Optional[str]):
                  _wrap(f'Thank you, {res["name"].split()[0]}!',
                        f'<p style="color:#33425c;line-height:1.6">Your payment was received. Research views will be sent to your WhatsApp number ending {escape(res["mobile"][-2:])}.</p>'
                        f'<table>{_rows(summary)}</table>')))
-    _fire(_email(TEAM_EMAIL, f'New paid research subscription — {p["plan_name"]}',
-                 _wrap("New subscription", f'<table>{_rows({**summary, "Name": res["name"], "Mobile": res["mobile"], "Email": res["email"], "City": res.get("city") or "-", "Referral": res.get("referral") or "-"})}</table>')))
+    _team("order", f'New paid research subscription — {p["plan_name"]}',
+                 _wrap("New subscription", f'<table>{_rows({**summary, "Name": res["name"], "Mobile": res["mobile"], "Email": res["email"], "City": res.get("city") or "-", "Referral": res.get("referral") or "-"})}</table>'))
     if whatsapp_configured():
         tpl = os.environ.get("WHATSAPP_WELCOME_TEMPLATE", "hello_world")
         params = None if tpl == "hello_world" else [res["name"].split()[0], p["plan_name"]]
@@ -254,7 +269,7 @@ async def register_partner(request: Request, body: PartnerIn):
                        f'<p style="color:#33425c;line-height:1.6">Your partner registration is received. Your partner code is <b>{escape(body.partner_code or "-")}</b>. '
                        f'Your referral link: <a href="{SITE_URL}/index.html?ref={escape(body.partner_code or "")}">{SITE_URL}/index.html?ref={escape(body.partner_code or "")}</a></p>'
                        f'<p style="color:#33425c;line-height:1.6">Reminder: promote only after SEBI Research Analyst registration is complete, and never promise returns.</p>')))
-    _fire(_email(TEAM_EMAIL, "New research partner registration", _wrap("New partner", f"<table>{_rows(info)}</table>")))
+    _team("partner", "New research partner registration", _wrap("New partner", f"<table>{_rows(info)}</table>"))
     return {"ok": True}
 
 
@@ -273,7 +288,7 @@ class LeadIn(BaseModel):
 async def capture_lead(request: Request, body: LeadIn):
     _validate_contact(body.name, body.mobile, body.email)
     await research_leads_collection.insert_one({"id": str(uuid.uuid4()), **body.model_dump(), "created_at": _now()})
-    _fire(_email(TEAM_EMAIL, "New research desk lead", _wrap("New lead", f"<table>{_rows(body.model_dump())}</table>")))
+    _team("lead", "New research desk lead", _wrap("New lead", f"<table>{_rows(body.model_dump())}</table>"))
     return {"ok": True}
 
 
@@ -301,5 +316,5 @@ async def whatsapp_incoming(request: Request):
             for m in (ch.get("value") or {}).get("messages", []) or []:
                 text = ((m.get("text") or {}).get("body") or "").strip()
                 if text.upper() == "STOP":
-                    _fire(_email(TEAM_EMAIL, "WhatsApp STOP received", _wrap("Unsubscribe request", f"<p>From +{escape(str(m.get('from')))} — please cancel their research delivery.</p>")))
+                    _team("stop", "WhatsApp STOP received", _wrap("Unsubscribe request", f"<p>From +{escape(str(m.get('from')))} — please cancel their research delivery.</p>"))
     return {"ok": True}

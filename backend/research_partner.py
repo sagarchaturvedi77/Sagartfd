@@ -27,7 +27,7 @@ from auth_utils import JWT_SECRET, hash_password, require_admin, verify_password
 from database import (research_accounts_collection as accounts, research_audit_collection as audit,
                       research_kyc_collection as kyc_docs, research_otp_collection as otps)
 from rate_limit import limiter
-from research_routes import SITE_URL, TEAM_EMAIL, _email, _fire, _rows, _validate_contact, _wrap
+from research_routes import team_notify_enabled, SITE_URL, TEAM_EMAIL, _email, _fire, _rows, _validate_contact, _wrap
 import research_mail
 from research_agreement_pdf import generate_agreement_pdf
 from email_service import _send_email, email_configured
@@ -127,6 +127,12 @@ async def _deliver(to: str, subject: str, html: str, account_id: str = "", kind:
     except Exception:
         pass
     return res
+
+
+def _team_partner(kind: str, subject: str, html: str, account_id: str = "", tag: str = ""):
+    """Internal alert to TEAM_EMAIL, only for the kinds enabled in RESEARCH_TEAM_NOTIFY (default: new partner only)."""
+    if team_notify_enabled(kind):
+        _fire(_deliver(TEAM_EMAIL, subject, html, account_id, tag or kind))
 
 
 def gen_password() -> str:
@@ -304,7 +310,7 @@ async def register(
     subj, html = research_mail.partner_welcome(acc, link)
     pdf = generate_agreement_pdf("partner", acc, {"as": signed_name.strip(), "at": acc["agreement"]["at"], "ip": acc["agreement"]["ip"]})
     _fire(_deliver(email, subj, html, pid, "welcome", [(f"TFD-Partner-Agreement-{pid}.pdf", pdf)]))
-    _fire(_deliver(TEAM_EMAIL, "New partner registered", _wrap("New partner", f'<table>{_rows({"ID": pid, "Name": name, "Mobile": mobile, "Email": email, "City": city, "Code": code, "Status": acc["status"]})}</table>')))
+    _team_partner("partner", "New partner registered", _wrap("New partner", f'<table>{_rows({"ID": pid, "Name": name, "Mobile": mobile, "Email": email, "City": city, "Code": code, "Status": acc["status"]})}</table>'))
     return {"id": pid, "code": code, "link": link, "status": acc["status"]}
 
 
@@ -351,7 +357,7 @@ async def complete_kyc(
                          f'<table>{_rows({"Partner ID": acc["id"], "PAN": mask(pan, 3), "Bank account": mask(bank_account, 4), "Signed as": signed_name.strip()})}</table>'
                          '<p style="color:#33425c;font-size:13.5px">Your signed Partner Agreement, with the company signature and seal, is attached as a PDF. Please keep it safe.</p>'), acc["id"], "kyc",
                    [(f"TFD-Partner-Agreement-{acc['id']}-signed.pdf", signed_pdf)]))
-    _fire(_deliver(TEAM_EMAIL, "Partner KYC submitted", _wrap("Partner KYC submitted", f'<table>{_rows({"ID": acc["id"], "Name": acc["name"], "Mobile": acc["mobile"], "PAN": mask(pan, 3)})}</table>'), acc["id"], "kyc-team"))
+    _team_partner("kyc", "Partner KYC submitted", _wrap("Partner KYC submitted", f'<table>{_rows({"ID": acc["id"], "Name": acc["name"], "Mobile": acc["mobile"], "PAN": mask(pan, 3)})}</table>'), acc["id"], "kyc-team")
     updated = await accounts.find_one({"id": acc["id"]})
     return {"ok": True, "account": public(updated)}
 
