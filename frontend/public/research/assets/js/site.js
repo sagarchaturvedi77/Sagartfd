@@ -4,9 +4,13 @@ const T = window.TFD;
 const $  = (s,c=document)=>c.querySelector(s);
 const $$ = (s,c=document)=>[...c.querySelectorAll(s)];
 const inr = n => "₹" + Math.round(n).toLocaleString("en-IN");
+/* DEMO partner account: all data lives in this tab's sessionStorage ("demo:" keys) — never touches real data, admin totals or the server, and vanishes when the tab closes. */
+const isDemo = () => { try{ return !!sessionStorage.getItem("tfd_demo_partner"); }catch(e){ return false; } };
+const IS_DEMO = (()=>{ try{ return !!sessionStorage.getItem("tfd_demo_partner"); }catch(e){ return false; } })();
+if(IS_DEMO && window.TFD){ const off=()=>Promise.resolve({ok:false,status:0,data:{}}); window.TFD.api=off; window.TFD.apiX=off; window.TFD.notify=()=>Promise.resolve(false); window.TFD.NOTIFY_EMAIL=false; }
 const store = {
-  get(k,d){ try{ const v=JSON.parse(localStorage.getItem(k)); return v==null?d:v; }catch(e){ return d; } },
-  set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} }
+  get(k,d){ try{ const v=JSON.parse(isDemo()?sessionStorage.getItem("demo:"+k):localStorage.getItem(k)); return v==null?d:v; }catch(e){ return d; } },
+  set(k,v){ try{ if(isDemo()) sessionStorage.setItem("demo:"+k,JSON.stringify(v)); else localStorage.setItem(k,JSON.stringify(v)); }catch(e){} }
 };
 const sess = {
   get(k,d){ try{ const v=JSON.parse(sessionStorage.getItem(k)); return v==null?d:v; }catch(e){ return d; } },
@@ -283,7 +287,7 @@ function bindFile(input, out){
   });
 }
 
-window.TFDApp = { T,$,$$,inr,store,sess,getRef,planPrice,checkCoupon,V,sha,STATES,rid,waFormat,bindFile,logoFail,
+window.TFDApp = { IS_DEMO,T,$,$$,inr,store,sess,getRef,planPrice,checkCoupon,V,sha,STATES,rid,waFormat,bindFile,logoFail,
   orderEnd,isActiveOrder,orderCovers,callMessage,updateMessage,welcomeMessage,pnlPct,sgn,BANNED,staffGuard,staffLogin,mirrorPartner,SEG_LABEL,f2,
   getPartners,getTeam,getOrders,getContests,collectedNet,teamOf,refCodes,ordersOfPartner,partnerByRef,contestState,CONTEST_METRICS,contestScore,leaderboard,toCSV,downloadCSV,esc,dateIN,timeIN,copyText };
 
