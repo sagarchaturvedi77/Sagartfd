@@ -23,7 +23,9 @@ from typing import Optional
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from cashfree_client import CashfreeError, cashfree_configured, create_order as cf_create_order, get_order as cf_get_order, new_order_id, verify_webhook_signature
+import research_cashfree as rcf
+from research_cashfree import CashfreeError
+from cashfree_client import new_order_id
 from database import payment_orders_collection, research_leads_collection, research_orders_collection, research_partners_collection
 from email_service import _send_email, email_configured
 from rate_limit import limiter
@@ -40,12 +42,26 @@ EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
 def _payments_open() -> bool:
-    env = os.environ.get("CASHFREE_ENV", "sandbox").strip().lower()
-    return env != "production" or os.environ.get("RESEARCH_PAYMENTS_ENABLED", "").lower() == "true"
+    return rcf.env() != "production" or os.environ.get("RESEARCH_PAYMENTS_ENABLED", "").lower() == "true"
 
 
 def _now():
     return datetime.now(timezone.utc)
+
+
+_TEAM_KINDS = lambda: {k.strip() for k in os.environ.get("RESEARCH_TEAM_NOTIFY", "partner").split(",") if k.strip()}
+
+
+def team_notify_enabled(kind: str) -> bool:
+    """Which internal alerts reach TEAM_EMAIL. Default: only new-partner registrations.
+    Set RESEARCH_TEAM_NOTIFY=partner,order,autopay,autopay_fail,lead,kyc,stop (any mix) to switch more on."""
+    k = _TEAM_KINDS()
+    return kind in k or "all" in k
+
+
+def _team(kind: str, subject: str, html: str):
+    if team_notify_enabled(kind):
+        _fire(_email(TEAM_EMAIL, subject, html))
 
 
 def _fire(coro):
@@ -58,22 +74,33 @@ def _fire(coro):
     asyncio.ensure_future(_safe())
 
 
-async def _email(to: str, subject: str, html: str):
+async def partner_cc(referral: Optional[str]) -> list[str]:
+    """E-mail of the active partner who owns this referral code, so every client mail is copied to them."""
+    code = (referral or "").strip().upper()
+    if not code:
+        return []
+    from database import research_accounts_collection
+    acc = await research_accounts_collection.find_one({"role": "partner", "code": code, "status": "active"}, {"email": 1})
+    return [acc["email"]] if acc and acc.get("email") else []
+
+
+async def _email(to: str, subject: str, html: str, cc: Optional[list[str]] = None):
     if not email_configured():
         logger.warning("Email not configured; skipped '%s' to %s", subject, to)
         return
-    ok, msg = await asyncio.to_thread(_send_email, to, subject, html)
+    ok, msg = await asyncio.to_thread(_send_email, to, subject, html, None, cc or None)
     if not ok:
         logger.warning("Email to %s failed: %s", to, msg)
 
 
 def _wrap(title: str, body: str) -> str:
     return (f'<div style="font-family:Segoe UI,Arial,sans-serif;max-width:560px;margin:0 auto;background:#F5F1EB;padding:22px">'
+            f'<div style="text-align:center;margin-bottom:16px"><img src="https://thefinancialdoctor.in/assets/logos/TFD-MAIN-LOGO.png" alt="The Financial Doctor" style="height:52px;background:#fff;border-radius:8px;padding:6px"></div>'
             f'<div style="background:#fff;border:1px solid #E2D8C2;border-radius:14px;padding:26px">'
             f'<h2 style="margin:0 0 12px;color:#0E1B2C;font-size:20px">{escape(title)}</h2>{body}'
             f'<p style="color:#8a93a6;font-size:11.5px;margin-top:22px;line-height:1.6">Research views are the analyst\'s opinion and do not guarantee profit. '
             f'Investments in securities markets are subject to market risk. SEBI RA registration is in process. '
-            f'— The Financial Doctor, Sehore, Madhya Pradesh · {escape(TEAM_EMAIL)}</p></div></div>')
+            f'— The Financial Doctor · {escape(TEAM_EMAIL)}</p></div></div>')
 
 
 def _rows(d: dict) -> str:
@@ -116,7 +143,7 @@ class OrderOut(BaseModel):
 async def create_research_order(request: Request, body: OrderIn):
     if not _payments_open():
         raise HTTPException(503, "Subscriptions will open after SEBI Research Analyst registration.")
-    if not cashfree_configured():
+    if not rcf.configured():
         raise HTTPException(503, "Payments aren't configured yet — please contact support.")
     if not body.consent:
         raise HTTPException(422, "Please accept the declarations to continue.")
@@ -132,12 +159,12 @@ async def create_research_order(request: Request, body: OrderIn):
     customer_id = "res_" + uuid.uuid4().hex[:16]
     backend = os.environ.get("BACKEND_PUBLIC_URL", "").rstrip("/")
     try:
-        cf = await cf_create_order(
+        cf = await rcf.create_order(
             order_id=order_id, amount=price["total"], customer_id=customer_id,
-            customer_phone=body.mobile, customer_email=body.email,
+            phone=body.mobile, email=body.email,
             return_url=f"{SITE_URL}/checkout.html?order_id={order_id}",
             notify_url=f"{backend}/api/research/payment/webhook",
-            order_note=f"TFD Research Desk — {price['plan_name']} — {price['months']}m",
+            note=f"TFD Research Desk — {price['plan_name']} — {price['months']}m",
         )
     except CashfreeError:
         logger.exception("Cashfree create_order failed (research)")
@@ -154,7 +181,7 @@ async def create_research_order(request: Request, body: OrderIn):
         "amount": price["total"], "currency": "INR", "status": "created", "linked_id": doc["id"],
         "customer_email": body.email, "customer_phone": body.mobile, "cf_payment_id": None, "created_at": now, "paid_at": None})
     return OrderOut(order_id=order_id, payment_session_id=cf["payment_session_id"],
-                    cashfree_env=os.environ.get("CASHFREE_ENV", "sandbox"), amount=price["total"])
+                    cashfree_env=rcf.env(), amount=price["total"])
 
 
 async def _mark_paid(order_id: str, cf_payment_id: Optional[str]):
@@ -166,12 +193,13 @@ async def _mark_paid(order_id: str, cf_payment_id: Optional[str]):
     p = res["price"]
     summary = {"Order": order_id, "Plan": p["plan_name"], "Period": "Daily" if p["daily"] else f'{p["months"]} month(s)',
                "Amount paid (incl. GST)": f'Rs {p["total"]}'}
+    cc = await partner_cc(res.get("referral"))
     _fire(_email(res["email"], "Your TFD Research Desk subscription is confirmed",
                  _wrap(f'Thank you, {res["name"].split()[0]}!',
                        f'<p style="color:#33425c;line-height:1.6">Your payment was received. Research views will be sent to your WhatsApp number ending {escape(res["mobile"][-2:])}.</p>'
-                       f'<table>{_rows(summary)}</table>')))
-    _fire(_email(TEAM_EMAIL, f'New paid research subscription — {p["plan_name"]}',
-                 _wrap("New subscription", f'<table>{_rows({**summary, "Name": res["name"], "Mobile": res["mobile"], "Email": res["email"], "City": res.get("city") or "-", "Referral": res.get("referral") or "-"})}</table>')))
+                       f'<table>{_rows(summary)}</table>'), cc))
+    _team("order", f'New paid research subscription — {p["plan_name"]}',
+                 _wrap("New subscription", f'<table>{_rows({**summary, "Name": res["name"], "Mobile": res["mobile"], "Email": res["email"], "City": res.get("city") or "-", "Referral": res.get("referral") or "-"})}</table>'))
     if whatsapp_configured():
         tpl = os.environ.get("WHATSAPP_WELCOME_TEMPLATE", "hello_world")
         params = None if tpl == "hello_world" else [res["name"].split()[0], p["plan_name"]]
@@ -183,7 +211,7 @@ async def _mark_paid(order_id: str, cf_payment_id: Optional[str]):
 async def research_payment_webhook(request: Request):
     """Server-to-server from Cashfree. Signature check is mandatory."""
     raw = await request.body()
-    if not verify_webhook_signature(raw, request.headers.get("x-webhook-timestamp", ""), request.headers.get("x-webhook-signature", "")):
+    if not rcf.verify_webhook_signature(raw, request.headers.get("x-webhook-timestamp", ""), request.headers.get("x-webhook-signature", "")):
         logger.warning("Research Cashfree webhook: bad signature")
         raise HTTPException(401, "Invalid signature")
     try:
@@ -214,9 +242,9 @@ async def research_order_status(request: Request, order_id: str):
     o = await research_orders_collection.find_one({"order_id": order_id}, {"_id": 0, "status": 1, "price": 1})
     if not o:
         raise HTTPException(404, "Order not found")
-    if o["status"] == "created" and cashfree_configured():
+    if o["status"] == "created" and rcf.configured():
         try:
-            cf = await cf_get_order(order_id)
+            cf = await rcf.get_order(order_id)
             if cf.get("order_status") == "PAID":
                 await payment_orders_collection.update_one({"order_id": order_id}, {"$set": {"status": "paid", "paid_at": _now()}})
                 await _mark_paid(order_id, None)
@@ -252,7 +280,7 @@ async def register_partner(request: Request, body: PartnerIn):
                        f'<p style="color:#33425c;line-height:1.6">Your partner registration is received. Your partner code is <b>{escape(body.partner_code or "-")}</b>. '
                        f'Your referral link: <a href="{SITE_URL}/index.html?ref={escape(body.partner_code or "")}">{SITE_URL}/index.html?ref={escape(body.partner_code or "")}</a></p>'
                        f'<p style="color:#33425c;line-height:1.6">Reminder: promote only after SEBI Research Analyst registration is complete, and never promise returns.</p>')))
-    _fire(_email(TEAM_EMAIL, "New research partner registration", _wrap("New partner", f"<table>{_rows(info)}</table>")))
+    _team("partner", "New research partner registration", _wrap("New partner", f"<table>{_rows(info)}</table>"))
     return {"ok": True}
 
 
@@ -271,7 +299,7 @@ class LeadIn(BaseModel):
 async def capture_lead(request: Request, body: LeadIn):
     _validate_contact(body.name, body.mobile, body.email)
     await research_leads_collection.insert_one({"id": str(uuid.uuid4()), **body.model_dump(), "created_at": _now()})
-    _fire(_email(TEAM_EMAIL, "New research desk lead", _wrap("New lead", f"<table>{_rows(body.model_dump())}</table>")))
+    _team("lead", "New research desk lead", _wrap("New lead", f"<table>{_rows(body.model_dump())}</table>"))
     return {"ok": True}
 
 
@@ -299,5 +327,10 @@ async def whatsapp_incoming(request: Request):
             for m in (ch.get("value") or {}).get("messages", []) or []:
                 text = ((m.get("text") or {}).get("body") or "").strip()
                 if text.upper() == "STOP":
-                    _fire(_email(TEAM_EMAIL, "WhatsApp STOP received", _wrap("Unsubscribe request", f"<p>From +{escape(str(m.get('from')))} — please cancel their research delivery.</p>")))
+                    try:
+                        from research_autopay import cancel_by_mobile
+                        await cancel_by_mobile(str(m.get("from") or "")[-10:], "client (WhatsApp STOP)")
+                    except Exception:
+                        logger.exception("Auto-cancel on STOP failed")
+                    _team("stop", "WhatsApp STOP received", _wrap("Unsubscribe request", f"<p>From +{escape(str(m.get('from')))} — please cancel their research delivery.</p>"))
     return {"ok": True}

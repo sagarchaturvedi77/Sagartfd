@@ -4,6 +4,8 @@
 window.TFD = {
   BACKEND_URL: "https://sagartfd.onrender.com",   // FastAPI backend (leads, partner mail, Cashfree orders, WhatsApp)
   PAYMENTS_LIVE: false,  // true = checkout opens real Cashfree payment. Keep false until SEBI RA registration + RESEARCH_PAYMENTS_ENABLED=true on the backend.
+  BACKEND_AUTH: false,     // true = partner / researcher / admin sign-in and partner KYC go through the backend (set true at launch)
+  PREVIEW_BANNER: false,   // true = show the "Preview build" strip on every page
   DEMO_MODE: true,   // true = no real payment / no real data sent. Set false ONLY after SEBI RA registration + backend is live.
   PARTNER_AUTO_APPROVE: true,   // true = partner link + login issued right after agreement is signed
   RA_REG_NO: "INH_________ (application in process)",   // put your real SEBI RA number here
@@ -27,7 +29,7 @@ window.TFD = {
   },
 
   /* Instalments: client pays 1/N now, the rest are auto-debited (UPI AutoPay / e-NACH / card mandate set up in the same checkout). */
-  INSTALLMENTS: { count: 3, minMonths: 3, graceDays: 3 },
+  INSTALLMENTS: { count: 2, minMonths: 1, maxMonths: 1, graceDays: 3 },
   AUTOPAY_METHODS: ["UPI AutoPay", "e-NACH (net banking / debit card)", "Credit / debit card mandate"],
   DAILY_NOTE: "Debited once on each market day (Mon–Fri, excluding exchange holidays) until you cancel. Cancel anytime by replying STOP on WhatsApp.",
 
@@ -174,3 +176,14 @@ window.TFD.emailjsFallback = function(kind, d){
         service:"TFD Research Desk – "+kind, message:msg+"\n\n(Source: thefinancialdoctor.in/research/"+(window.TFD.DEMO_MODE?" – demo mode":"")+")" } })
   }).then(function(r){ return r.ok; }).catch(function(){ return false; });
 };
+
+/* authenticated / multipart helper: TFD.apiX(path,{method,body,form,token}) -> {ok,status,data} */
+window.TFD.apiX = function(path, o){
+  o = o || {}; var h = {}; var init = { method:o.method||"POST", headers:h };
+  if(o.token) h["Authorization"] = "Bearer "+o.token;
+  if(o.form){ init.body = o.form; } else if(o.body !== undefined){ h["Content-Type"]="application/json"; init.body = JSON.stringify(o.body); }
+  return fetch((window.TFD.BACKEND_URL||"")+path, init)
+    .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(d){ return { ok:r.ok, status:r.status, data:d }; }); })
+    .catch(function(){ return { ok:false, status:0, data:{} }; });
+};
+window.TFD.errText = function(res, fallback){ var d=res&&res.data&&res.data.detail; return typeof d==="string" ? d : (fallback||"Something went wrong. Please try again."); };

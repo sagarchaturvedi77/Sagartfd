@@ -22,8 +22,16 @@ const monthKey = d => { d=new Date(d); return d.getFullYear()+"-"+String(d.getMo
 const toast = m => { const t=document.createElement("div"); t.className="toast"; t.textContent=m; document.body.appendChild(t); setTimeout(()=>t.remove(),3200); };
 const head = (h,p) => `<h2 class="serif">${h}</h2><div class="psub">${p}</div>`;
 const empty = m => `<div class="hint" style="padding:14px">${m}</div>`;
-const planLabel = o => o.planName+" · "+(o.payMode==="daily"?"Daily AutoPay":T.BILLING[o.months].label+(o.payMode==="inst"?" · 3 instalments":""));
+const planLabel = o => o.planName+" · "+(o.payMode==="daily"?"Daily AutoPay":T.BILLING[o.months].label+(o.payMode==="inst"?" · 2 instalments":""));
 const waLink = (num, text) => "https://wa.me/"+(num?"91"+num:"")+"?text="+encodeURIComponent(text);
+
+/* ---------- KYC reminder (admin-created partners) ---------- */
+function kycBanner(){
+  const pend = T.BACKEND_AUTH ? P.kycPending : false; let b=document.getElementById("kycBar");
+  if(!pend){ b&&b.remove(); return; }
+  if(!b){ b=document.createElement("div"); b.id="kycBar"; b.className="note"; b.style.cssText="margin:0 0 14px;text-align:left"; const t=document.getElementById("t-ov"); t&&t.parentNode.insertBefore(b,t); }
+  b.innerHTML='<b>Complete your KYC to start receiving commission.</b> Add your PAN, Aadhaar, bank details and sign the Partner Agreement. <a class="btn btn-primary sm" style="margin-left:8px" href="partner-kyc.html">Complete KYC</a>';
+}
 
 /* ---------- header / sidebar ---------- */
 function chrome(){
@@ -73,7 +81,7 @@ function barSVG(vals, labels){
     return `<rect x="${x}" y="${H-26-h}" width="${bw*.68}" height="${Math.max(h,2)}" rx="7" fill="${i===vals.length-1?"#0E9F6E":"#9BDCC3"}"/><text x="${x+bw*.34}" y="${H-9}" text-anchor="middle" font-size="12" fill="#5B6B84">${labels[i]}</text><text x="${x+bw*.34}" y="${H-31-h}" text-anchor="middle" font-size="11" font-weight="700" fill="#0A1B33">${v?inr(v):""}</text>`; }).join("")+`</svg>`;
 }
 function ov(){
-  syncLeads();
+  syncLeads(); kycBanner();
   const t = totals(), ls = myLeads(), os = myOrders().filter(o=>!o.cancelled), tm = myTeam();
   const months = Array.from({length:6},(_,i)=>{ const d=new Date(); d.setDate(1); d.setMonth(d.getMonth()-(5-i)); return d; });
   const vals = months.map(d=>os.filter(o=>monthKey(o.at)===monthKey(d)).reduce((a,o)=>a+coll(o),0)*SH), labs = months.map(d=>d.toLocaleString("en-IN",{month:"short"}));
@@ -325,9 +333,13 @@ function kit(){
 
 /* =========================== PROFILE =========================== */
 function prof(){
-  $("#t-prof").innerHTML = head("My profile","Sensitive details are masked for your safety.")+`<div class="two"><div class="card"><h3>Details</h3><div class="review" style="grid-template-columns:1fr">${[["Name",P.name],["Partner ID",P.id],["Partner code",P.code],["Mobile","+91 "+P.mobile],["Email",P.email],["City",P.city+", "+P.state],["PAN",P.panMasked],["Aadhaar","XXXX XXXX "+P.aadhaarLast4],["Bank",P.bank.name+" · "+P.bank.acctMasked+" · "+P.bank.ifsc],["Agreement","Signed "+dateIN(P.agreement.at)+" ("+P.agreement.version+")"]].map(r=>`<div><span>${r[0]}</span>${esc(r[1])}</div>`).join("")}</div><div class="hint" style="margin-top:10px">To change KYC or bank details, write to ${T.BRAND.email}.</div></div>
+  $("#t-prof").innerHTML = head("My profile","Sensitive details are masked for your safety.")+`<div class="two"><div class="card"><h3>Details</h3><div class="review" style="grid-template-columns:1fr">${[["Name",P.name],["Partner ID",P.id],["Partner code",P.code],["Mobile","+91 "+P.mobile],["Email",P.email],["City",P.city+", "+P.state],["PAN",P.panMasked],["Aadhaar","XXXX XXXX "+P.aadhaarLast4],["Bank",P.bank.name+" · "+P.bank.acctMasked+" · "+P.bank.ifsc],["Agreement",(P.agreement ? "Signed "+dateIN(P.agreement.at)+" ("+P.agreement.version+")" : (P.panMasked && P.panMasked!=="Pending KYC" ? "Signed" : "Pending — KYC and agreement to be completed"))]].map(r=>`<div><span>${r[0]}</span>${esc(r[1])}</div>`).join("")}</div><div class="hint" style="margin-top:10px">To change KYC or bank details, write to ${T.BRAND.email}.</div></div>
    <div class="card"><h3>Change password</h3><form id="pf" novalidate><div class="fld"><label>Current password</label><input type="password" id="pw0" autocomplete="current-password"></div><div class="fld"><label>New password</label><input type="password" id="pw1" autocomplete="new-password"><div class="hint">Min 8 characters with letters and numbers.</div></div><div class="ferr" id="pe" style="margin-bottom:8px"></div><button class="btn btn-primary sm" type="submit">Update password</button></form></div></div>`;
   $("#pf").addEventListener("submit",async e=>{ e.preventDefault(); const err=$("#pe"), a=$("#pw0").value, b=$("#pw1").value;
+    if(T.BACKEND_AUTH){
+      if(!(b.length>=8&&/[A-Za-z]/.test(b)&&/\d/.test(b))) return err.textContent="New password needs 8+ characters with letters and numbers.";
+      const r=await T.apiX("/api/research/account/password/change",{token:(S0||{}).token,body:{current_password:a,new_password:b}});
+      if(!r.ok) return err.textContent=T.errText(r); err.style.color="var(--green-d)"; err.textContent="✓ Password updated."; $("#pw0").value=$("#pw1").value=""; return; }
     if(P.pwHash!==await sha(P.id+":"+a)) return err.textContent="Current password is incorrect.";
     if(!(b.length>=8&&/[A-Za-z]/.test(b)&&/\d/.test(b))) return err.textContent="New password needs 8+ characters with letters and numbers.";
     const ps=store.get("tfd_partners",[]), x=ps.find(y=>y.id===P.id); x.pwHash=await sha(P.id+":"+b); store.set("tfd_partners",ps); P=x; err.style.color="var(--green-d)"; err.textContent="✓ Password updated."; $("#pw0").value=$("#pw1").value=""; });

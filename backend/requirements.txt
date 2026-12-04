@@ -17,3 +17,4 @@ pytz
 boto3
 reportlab
 slowapi
+cryptography

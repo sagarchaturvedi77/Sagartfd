@@ -80,6 +80,15 @@ async def run_scheduled_tasks(
         except Exception as e:
             ran.append(f"gbp_post_queue (failed: {str(e)[:150]})")
 
+    # Research Desk AutoPay: raise tomorrow's market-day debits (no-op until payments are enabled).
+    try:
+        from research_autopay import run_daily_charges
+        rr = await run_daily_charges()
+        if rr.get("status") == "ok" and (rr.get("raised") or rr.get("failed")):
+            ran.append(f"research_autopay (raised={rr['raised']}, failed={rr['failed']})")
+    except Exception as e:
+        ran.append(f"research_autopay (failed: {str(e)[:100]})")
+
     # Auto-graduation runs here (not in scheduler_worker.py) because it
     # needs internship_routes.py's own _graduation_eligibility /
     # _generate_graduation_documents — reusing those directly, on this

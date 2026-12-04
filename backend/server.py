@@ -670,6 +670,12 @@ app.include_router(internship_connect_router)
 from research_routes import router as research_router
 app.include_router(research_router)
 
+from research_autopay import router as research_autopay_router
+app.include_router(research_autopay_router)
+
+from research_partner import router as research_partner_router
+app.include_router(research_partner_router)
+
 app.add_middleware(
     CORSMiddleware,
     allow_credentials=True,

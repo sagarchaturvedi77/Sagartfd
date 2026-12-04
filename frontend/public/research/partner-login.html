@@ -39,15 +39,14 @@
           <button class="btn btn-primary btn-block" type="submit">Login</button>
         </form>
         <div style="display:flex;justify-content:space-between;gap:10px;margin-top:16px;font-size:14px"><a href="#" id="forgot" style="color:var(--green-d);font-weight:600">Forgot password?</a><a href="partner-join.html" style="color:var(--green-d);font-weight:700">Become a partner</a></div>
-        <p class="hint" style="margin-top:14px;text-align:center">Preview build: works only for partners created in this browser.</p>
       </div>
 
       <div class="fcard" id="resetCard" style="display:none">
         <div class="eyebrow">Reset password</div>
-        <h3 style="font-size:24px;margin-bottom:4px">Create a new password</h3><div class="fsub">Verify with the OTP sent to your registered mobile.</div>
+        <h3 style="font-size:24px;margin-bottom:4px">Create a new password</h3><div class="fsub">Enter your mobile number. We will e-mail a 6-digit code to your registered e-mail ID.</div>
         <form id="rf" novalidate>
-          <div class="fld"><label>Partner ID / mobile / email</label><input type="text" id="rid"></div>
-          <div class="fld"><label>OTP</label><div style="display:flex;gap:8px"><input type="text" id="rotp" maxlength="6" inputmode="numeric" style="flex:1"><button class="btn btn-ghost sm" type="button" id="rsend">Send OTP</button></div><div class="hint" id="rhint">Demo mode: use OTP 123456.</div></div>
+          <div class="fld"><label>Registered mobile number (or Partner ID)</label><input type="text" id="rid" inputmode="text" autocomplete="username"></div>
+          <div class="fld"><label>Code from e-mail</label><div style="display:flex;gap:8px"><input type="text" id="rotp" maxlength="6" inputmode="numeric" style="flex:1"><button class="btn btn-ghost sm" type="button" id="rsend">Send OTP</button></div><div class="hint" id="rhint">Demo mode: use OTP 123456.</div></div>
           <div class="fld"><label>New password</label><input type="password" id="rpw" autocomplete="new-password"><div class="hint">Min 8 characters with letters and numbers.</div></div>
           <div class="ferr" id="rerr" style="margin-bottom:10px"></div>
           <button class="btn btn-primary btn-block" type="submit">Set new password</button>
@@ -60,13 +59,18 @@
 <script src="assets/js/config.js"></script><script src="assets/js/art.js"></script><script src="assets/js/site.js"></script>
 <script>
 (function(){
-const {$,store,sess,sha} = TFDApp;
+const {$,store,sess,sha,T,mirrorPartner} = TFDApp;
 if(sess.get("tfd_partner_session",null)) location.replace("partner-dashboard.html");
 const find = id => store.get("tfd_partners",[]).find(x=>x.id.toLowerCase()===id.toLowerCase()||x.mobile===id||x.email.toLowerCase()===id.toLowerCase()||x.code===id.toUpperCase());
 $("#lf").addEventListener("submit",async e=>{
   e.preventDefault(); $("#lerr").textContent="";
   const id=$("#lid").value.trim(), pw=$("#lpw").value;
   if(!id||!pw){ $("#lerr").textContent="Enter your login ID and password."; return; }
+  if(T.BACKEND_AUTH){
+    const r = await T.apiX("/api/research/account/login",{ body:{ id, password:pw, role:"partner" } });
+    if(!r.ok){ $("#lerr").textContent=T.errText(r,"Incorrect ID or password."); return; }
+    mirrorPartner(r.data.account); sess.set("tfd_partner_session",{id:r.data.account.id,token:r.data.token,at:Date.now()}); location.href="partner-dashboard.html"; return;
+  }
   const p=find(id);
   if(!p || p.pwHash!==await sha(p.id+":"+pw)){ $("#lerr").textContent="Incorrect ID or password."; return; }
   if(p.status==="suspended"){ $("#lerr").textContent="Your account is suspended. Please contact TFD."; return; }
@@ -76,9 +80,24 @@ $("#lf").addEventListener("submit",async e=>{
 $("#forgot").onclick=e=>{ e.preventDefault(); $("#loginCard").style.display="none"; $("#resetCard").style.display=""; };
 $("#back").onclick=e=>{ e.preventDefault(); $("#resetCard").style.display="none"; $("#loginCard").style.display=""; };
 let sent=false;
-$("#rsend").onclick=()=>{ if(!find($("#rid").value.trim())){ $("#rerr").textContent="No partner found with this ID / mobile / email."; return; } $("#rerr").textContent=""; sent=true; $("#rhint").textContent="OTP sent (demo: 123456)."; };
+$("#rsend").onclick=async()=>{
+  const id=$("#rid").value.trim();
+  if(T.BACKEND_AUTH){
+    if(!id){ $("#rerr").textContent="Enter your registered mobile number."; return; }
+    const r=await T.apiX("/api/research/account/forgot",{body:{id}}); if(!r.ok){ $("#rerr").textContent=T.errText(r); return; }
+    $("#rerr").textContent=""; sent=true;
+    $("#rhint").textContent=r.data&&r.data.email_hint ? "Code sent to "+r.data.email_hint+". It is valid for 10 minutes. Check spam too." : "If this number is registered, a code has been sent to its e-mail ID.";
+    return; }
+  const p=find(id); if(!p){ $("#rerr").textContent="No partner found with this ID / mobile / email."; return; } $("#rerr").textContent=""; sent=true;
+  const em=(p.email||"").toLowerCase(); $("#rhint").textContent="Code sent to "+(em?em[0]+"***@"+em.split("@")[1][0]+"***."+em.split(".").pop():"your e-mail")+" (demo: use 123456)."; };
 $("#rf").addEventListener("submit",async e=>{
-  e.preventDefault(); const p=find($("#rid").value.trim()), pw=$("#rpw").value, err=$("#rerr");
+  e.preventDefault(); const pw=$("#rpw").value, err=$("#rerr");
+  if(T.BACKEND_AUTH){
+    if(!sent){ err.textContent="Click “Send OTP” first."; return; }
+    const r=await T.apiX("/api/research/account/password/reset",{body:{id:$("#rid").value.trim(),otp:$("#rotp").value.trim(),new_password:pw}});
+    if(!r.ok){ err.textContent=T.errText(r); return; }
+    err.textContent=""; $("#resetCard").style.display="none"; $("#loginCard").style.display=""; $("#lerr").style.color="var(--green-d)"; $("#lerr").textContent="✓ Password updated. Please login."; return; }
+  const p=find($("#rid").value.trim());
   if(!p){ err.textContent="No partner found with this ID / mobile / email."; return; }
   if(!sent){ err.textContent="Click “Send OTP” first."; return; }
   if($("#rotp").value!=="123456"){ err.textContent="Incorrect OTP."; return; }

@@ -104,6 +104,7 @@
           <h4>5. KYC and data protection</h4><ol><li>The Partner confirms all KYC and bank details are true, belong to the Partner, and will be kept up to date.</li><li>TFD will use the Partner's data only for onboarding, verification, payout and legal compliance, with reasonable security safeguards.</li><li>The Partner will handle any client information they come across with confidentiality.</li></ol>
           <h4>6. Term and termination</h4><ol><li>This agreement continues until terminated by either side with written notice. Commission already earned remains payable subject to clause 3 and 4.</li></ol>
           <h4>7. General</h4><ol><li>Disputes will be resolved by good-faith discussion and then under the laws of India, with courts at [city to be inserted] having jurisdiction.</li><li>By typing their name and entering the OTP, the Partner signs this agreement electronically.</li></ol>
+          <div class="ceo-sign" style="display:flex;align-items:flex-end;gap:14px;margin-top:14px"><div><div class="hint" style="margin-bottom:2px">For The Financial Doctor,</div><img src="assets/img/ceo-signature.png" alt="Signature of Sagar Chaturvedi" style="height:54px;display:block"><b>Sagar Chaturvedi</b><div class="hint">Founder &amp; CEO, The Financial Doctor</div></div><img src="assets/img/tfd-seal.png" alt="The Financial Doctor company seal" style="height:70px;opacity:.95"></div>
           <p class="hint">Draft for legal review before going live.</p>
         </div>
         <label class="chk"><input type="checkbox" id="agrC"><span>I have read and agree to the Partner Agreement and the Partner rules. <span class="req">*</span></span></label>
@@ -136,7 +137,6 @@
       <div style="text-align:left;margin-top:18px"><b style="color:var(--navy)">Your unique referral link</b></div>
       <div class="linkbox"><input id="okLink" readonly style="flex:1"><button class="btn btn-primary sm" id="cp" type="button">Copy</button></div>
       <div class="credbox"><div><span>Partner code</span><b id="okCode"></b></div><div><span>Partner ID (login)</span><b id="okId"></b></div><div><span>Also login with</span><b id="okAlt"></b></div><div><span>Password</span><b>The one you created</b></div></div>
-      <div class="note" style="text-align:left">Preview build: your profile (with PAN, Aadhaar and account numbers masked) is stored only in this browser so you can try the login and dashboard. Documents are not uploaded anywhere.</div>
       <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:6px"><a class="btn btn-primary" href="partner-dashboard.html">Open my dashboard</a><a class="btn btn-ghost" id="wa" target="_blank" rel="noopener" href="#">Share link on WhatsApp</a></div>
     </div>
   </div>
@@ -147,7 +147,7 @@
 <script src="assets/js/config.js"></script><script src="assets/js/art.js"></script><script src="assets/js/site.js"></script>
 <script>
 (function(){
-const {T,$,$$,store,sess,V,sha,STATES,rid,bindFile} = TFDApp;
+const {T,$,$$,store,sess,V,sha,STATES,rid,bindFile,mirrorPartner} = TFDApp;
 const STEPS = ["Personal","Address","KYC","Bank","Agreement","Review"];
 let step = 1; const total = STEPS.length;
 $("#state").innerHTML = '<option value="">Select state</option>'+STATES.map(s=>`<option>${s}</option>`).join("");
@@ -161,8 +161,14 @@ const v = id => $("#"+id).value.trim();
 const fileErr = id => { const f=$("#"+id).files[0]; return V.file(f); };
 
 let otpSent=false;
-$("#sendOtp").onclick=()=>{
+$("#sendOtp").onclick=async()=>{
   if(!V.mobile(v("mobile"))){ err("otp","Enter a valid mobile number in step 1."); return; }
+  if(T.BACKEND_AUTH){
+    if(!V.email(v("email"))){ err("otp","Enter a valid e-mail in step 1."); return; }
+    const r=await T.apiX("/api/research/account/otp",{body:{email:v("email").toLowerCase(),purpose:"signup"}});
+    if(!r.ok){ err("otp",T.errText(r)); return; }
+    otpSent=true; err("otp",""); $("#otpNote").textContent="A 6-digit code was sent to "+v("email")+". It is valid for 10 minutes."; return;
+  }
   otpSent=true; err("otp","");
   $("#otpNote").textContent = T.DEMO_MODE ? "Demo mode: use OTP 123456. (Live version sends a real SMS OTP.)" : "OTP sent to your mobile.";
 };
@@ -208,7 +214,7 @@ const validators = {
     bad|=err("agrC", $("#agrC").checked?"":"Please accept the agreement.");
     bad|=err("sig", v("sig").toLowerCase().replace(/\s+/g," ")===v("name").toLowerCase().replace(/\s+/g," ")?"":"Type your full name exactly as entered in step 1.");
     if(!otpSent) bad|=err("otp","Click 'Send OTP' first.");
-    else bad|=err("otp", (T.DEMO_MODE? v("otp")==="123456" : /^\d{6}$/.test(v("otp")))?"":"Incorrect OTP.");
+    else bad|=err("otp", (T.BACKEND_AUTH ? /^\d{6}$/.test(v("otp")) : (T.DEMO_MODE? v("otp")==="123456" : /^\d{6}$/.test(v("otp"))))?"":"Enter the 6-digit code.");
     return !bad; },
   6(){ return true; }
 };
@@ -239,7 +245,26 @@ $("#next").onclick=async()=>{
   await submit();
 };
 
+async function submitLive(){
+  const btn=$("#next"); btn.disabled=true; btn.textContent="Creating your account…";
+  const fd=new FormData(), put=(k,val)=>fd.append(k,val);
+  put("name",v("name")); put("mobile",v("mobile")); put("email",v("email").toLowerCase()); put("dob",v("dob")); put("occupation",v("occ")); put("password",$("#pw").value);
+  put("address",v("addr")); put("city",v("city")); put("state",v("state")); put("pin",v("pin")); put("pan",v("pan").toUpperCase()); put("aadhaar",v("aadhaar"));
+  put("bank_holder",v("bName")); put("bank_name",v("bBank")); put("bank_account",v("bAcc")); put("bank_ifsc",v("bIfsc").toUpperCase());
+  put("signed_name",v("sig")); put("otp",v("otp")); put("consent",$("#kycC").checked); put("agreement",$("#agrC").checked);
+  const ref=(TFDApp.getRef&&TFDApp.getRef())||""; if(ref) put("referred_by",ref);
+  [["photo","photo"],["panF","pan_doc"],["aF","aadhaar_front"],["aB","aadhaar_back"],["bF","bank_doc"],["proof","address_proof"]].forEach(([id,k])=>{ const f=$("#"+id).files[0]; if(f) fd.append(k,f); });
+  const r=await T.apiX("/api/research/partner/register",{form:fd});
+  if(!r.ok){ btn.disabled=false; btn.textContent="Submit & create my partner account ✓"; const m=T.errText(r,"Could not create your account. Please try again."); show(r.status===422&&/code|otp/i.test(m)?5:step); err(r.status===422&&/code|otp/i.test(m)?"otp":"agrC",m); return; }
+  const lg=await T.apiX("/api/research/account/login",{body:{id:r.data.id,password:$("#pw").value,role:"partner"}});
+  if(lg.ok){ mirrorPartner(lg.data.account); sess.set("tfd_partner_session",{id:r.data.id,token:lg.data.token,at:Date.now()}); }
+  $("#wizard").style.display="none"; $("#ok").style.display="block";
+  $("#okName").textContent=v("name").split(" ")[0]; $("#okLink").value=r.data.link; $("#okCode").textContent=r.data.code; $("#okId").textContent=r.data.id; $("#okAlt").textContent="+91 "+v("mobile")+" or "+v("email");
+  $("#wa").href="https://wa.me/?text="+encodeURIComponent("Get research calls on WhatsApp from TFD Research Desk: "+r.data.link);
+  TFDArt.hydrate($("#ok")); window.scrollTo({top:100,behavior:"smooth"});
+}
 async function submit(){
+  if(T.BACKEND_AUTH) return submitLive();
   const btn=$("#next"); btn.disabled=true; btn.textContent="Creating your account…";
   const base = location.href.replace(/[^/]*$/,"") ;
   const partners = store.get("tfd_partners",[]);

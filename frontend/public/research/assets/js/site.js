@@ -22,7 +22,7 @@ const sess = {
 function getRef(){ const r=store.get("tfd_ref",null); return (r && Date.now()-r.at < 30*864e5) ? r.code : null; }
 
 /* ---------- pricing ---------- */
-/* months: 0 = daily, 1/3/6 = period. mode: "full" | "inst" (3 instalments, only >= 3 months) | "daily" (daily AutoPay) */
+/* months: 0 = daily, 1/3/6 = period. mode: "full" | "inst" (2 instalments, 1-month plan only) | "daily" (daily AutoPay) */
 function planPrice(plan, months, coupon, mode){
   const b = T.BILLING[months], daily = !!b.daily;
   let full, fee;
@@ -37,7 +37,7 @@ function planPrice(plan, months, coupon, mode){
   const net = fee - couponOff;
   const gst = Math.round(net * T.GST);
   const total = net + gst;
-  mode = daily ? "daily" : (mode==="inst" && months >= T.INSTALLMENTS.minMonths ? "inst" : "full");
+  mode = daily ? "daily" : (mode==="inst" && months >= T.INSTALLMENTS.minMonths && months <= T.INSTALLMENTS.maxMonths ? "inst" : "full");
   let schedule;
   if(mode==="inst"){
     const n = T.INSTALLMENTS.count, step = months / n * 30;       // days between debits
@@ -146,9 +146,32 @@ function staffGuard(role){
   return s || null;
 }
 async function staffLogin(role, id, pw){
+  if(T.BACKEND_AUTH){
+    /* LIVE: researcher -> research accounts; admin -> main CRM admin login. No passwords live in this file. */
+    if(role==="research"){
+      const r = await T.apiX("/api/research/account/login",{ body:{ id:id.trim(), password:pw, role:"researcher" } });
+      if(r.ok){ sess.set("tfd_staff_research",{id:r.data.account.id,name:r.data.account.name,token:r.data.token,at:Date.now()}); return true; }
+      return false;
+    }
+    const r = await T.apiX("/api/auth/login",{ body:{ phone:id.trim(), password:pw } });
+    if(r.ok && r.data.user && r.data.user.role==="admin"){ sess.set("tfd_staff_admin",{id:r.data.user.id,name:r.data.user.name||"TFD Admin",token:r.data.access_token,at:Date.now()}); return true; }
+    return false;
+  }
   const u = T.STAFF[role];
   if(u && id.trim().toLowerCase()===u.id && pw===u.password){ sess.set("tfd_staff_"+role,{id:u.id,name:u.name,at:Date.now()}); return true; }
+  if(role==="research"){      /* demo: researchers added from the admin portal (browser only) */
+    const x = store.get("tfd_researchers",[]).find(r=>r.status==="active" && (r.id.toLowerCase()===id.trim().toLowerCase()||r.mobile===id.trim()||r.email.toLowerCase()===id.trim().toLowerCase()));
+    if(x && x.pwHash===await sha(x.id+":"+pw)){ sess.set("tfd_staff_research",{id:x.id,name:x.name,at:Date.now()}); return true; }
+  }
   return false;
+}
+/* keeps the (browser-side) dashboard working in live mode: mirror the server profile locally, never the password */
+function mirrorPartner(a){
+  const ps = store.get("tfd_partners",[]); const rec = { id:a.id, code:a.code, name:a.name, mobile:a.mobile, email:a.email, city:a.city||"", state:a.state||"",
+    status:a.status, kycPending:!!a.kyc_pending, createdAt:a.created_at, panMasked:a.pan_masked||"Pending KYC", aadhaarLast4:a.aadhaar_last4||"—",
+    bank:{ name:(a.bank&&a.bank.bank)||"—", ifsc:(a.bank&&a.bank.ifsc)||"—", acctMasked:(a.bank&&a.bank.acct_masked)||"—" } };
+  const i = ps.findIndex(p=>p.id===a.id); if(i>=0) ps[i] = { ...ps[i], ...rec }; else ps.push(rec);
+  store.set("tfd_partners",ps); return rec;
 }
 
 /* ---------- validators ---------- */
@@ -187,7 +210,7 @@ function renderChrome(){
   const h = $("#site-header");
   if(h){
     h.innerHTML = `
-    <div class="preview ${T.DEMO_MODE?'':'hide'}">Preview build — services begin only after SEBI Research Analyst registration. No payment is taken and no data leaves your browser.</div>
+    <div class="preview ${T.DEMO_MODE&&T.PREVIEW_BANNER?'':'hide'}">Preview build — services begin only after SEBI Research Analyst registration. No payment is taken and no data leaves your browser.</div>
     <div class="topbar"><div class="wrap nav">
       <a href="index.html" class="brand">${logoHTML()}<span class="brand-desk">RESEARCH<br>DESK</span></a>
       <nav class="links" id="navlinks">
@@ -215,7 +238,7 @@ function renderChrome(){
         </div>
         <div><h4>Explore</h4><a href="index.html#plans">Plans &amp; pricing</a><a href="index.html#how">How it works</a><a href="index.html#messages">Sample messages</a><a href="index.html#track">Track record</a><a href="${T.BRAND.site}">Main website</a></div>
         <div><h4>Partners</h4><a href="partner.html">Partner program</a><a href="partner-join.html">Become a partner</a></div>
-        <div><h4>Investor information</h4><a href="legal.html#risk">Risk disclosure</a><a href="legal.html#mitc">MITC</a><a href="legal.html#refund">Refund policy</a><a href="legal.html#privacy">Privacy policy</a><a href="legal.html#grievance">Grievance &amp; SEBI SCORES</a></div>
+        <div><h4>Investor information</h4><a href="legal.html#risk">Risk disclosure</a><a href="legal.html#mitc">MITC</a><a href="legal.html#privacy">Privacy policy</a><a href="legal.html#grievance">Grievance &amp; SEBI SCORES</a><a href="legal.html#refund">Refund policy</a></div>
       </div>
       <div class="disc">
         <p><b>Disclaimer:</b> Registration granted by SEBI and certification from NISM in no way guarantee performance of the intermediary or provide any assurance of returns to investors.</p>
@@ -261,9 +284,16 @@ function bindFile(input, out){
 }
 
 window.TFDApp = { T,$,$$,inr,store,sess,getRef,planPrice,checkCoupon,V,sha,STATES,rid,waFormat,bindFile,logoFail,
-  orderEnd,isActiveOrder,orderCovers,callMessage,updateMessage,welcomeMessage,pnlPct,sgn,BANNED,staffGuard,staffLogin,SEG_LABEL,f2,
+  orderEnd,isActiveOrder,orderCovers,callMessage,updateMessage,welcomeMessage,pnlPct,sgn,BANNED,staffGuard,staffLogin,mirrorPartner,SEG_LABEL,f2,
   getPartners,getTeam,getOrders,getContests,collectedNet,teamOf,refCodes,ordersOfPartner,partnerByRef,contestState,CONTEST_METRICS,contestScore,leaderboard,toCSV,downloadCSV,esc,dateIN,timeIN,copyText };
 
+/* On the home page, "index.html#section" links must just scroll — never reload or open another window (mobile in-app browsers did that). */
+document.addEventListener("click",e=>{
+  const a=e.target.closest && e.target.closest('a[href*="#"]'); if(!a || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
+  const m=(a.getAttribute("href")||"").match(/^(?:index\.html)?#([\w-]+)$/); if(!m) return;
+  const onIndex=/\/(index\.html)?$/.test(location.pathname); const t=document.getElementById(m[1]);
+  if(onIndex && t){ e.preventDefault(); a.removeAttribute("target"); t.scrollIntoView({behavior:"smooth",block:"start"}); try{ history.replaceState(null,"","#"+m[1]); }catch(_){} const nl=document.getElementById("navlinks"); nl&&nl.classList.remove("open"); }
+});
 document.addEventListener("DOMContentLoaded",()=>{
   renderChrome(); window.TFDArt && TFDArt.hydrate(); initReveal();
 });
