@@ -146,9 +146,32 @@ function staffGuard(role){
   return s || null;
 }
 async function staffLogin(role, id, pw){
+  if(T.BACKEND_AUTH){
+    /* LIVE: researcher -> research accounts; admin -> main CRM admin login. No passwords live in this file. */
+    if(role==="research"){
+      const r = await T.apiX("/api/research/account/login",{ body:{ id:id.trim(), password:pw, role:"researcher" } });
+      if(r.ok){ sess.set("tfd_staff_research",{id:r.data.account.id,name:r.data.account.name,token:r.data.token,at:Date.now()}); return true; }
+      return false;
+    }
+    const r = await T.apiX("/api/auth/login",{ body:{ phone:id.trim(), password:pw } });
+    if(r.ok && r.data.user && r.data.user.role==="admin"){ sess.set("tfd_staff_admin",{id:r.data.user.id,name:r.data.user.name||"TFD Admin",token:r.data.access_token,at:Date.now()}); return true; }
+    return false;
+  }
   const u = T.STAFF[role];
   if(u && id.trim().toLowerCase()===u.id && pw===u.password){ sess.set("tfd_staff_"+role,{id:u.id,name:u.name,at:Date.now()}); return true; }
+  if(role==="research"){      /* demo: researchers added from the admin portal (browser only) */
+    const x = store.get("tfd_researchers",[]).find(r=>r.status==="active" && (r.id.toLowerCase()===id.trim().toLowerCase()||r.mobile===id.trim()||r.email.toLowerCase()===id.trim().toLowerCase()));
+    if(x && x.pwHash===await sha(x.id+":"+pw)){ sess.set("tfd_staff_research",{id:x.id,name:x.name,at:Date.now()}); return true; }
+  }
   return false;
+}
+/* keeps the (browser-side) dashboard working in live mode: mirror the server profile locally, never the password */
+function mirrorPartner(a){
+  const ps = store.get("tfd_partners",[]); const rec = { id:a.id, code:a.code, name:a.name, mobile:a.mobile, email:a.email, city:a.city||"", state:a.state||"",
+    status:a.status, createdAt:a.created_at, panMasked:a.pan_masked||"Pending KYC", aadhaarLast4:a.aadhaar_last4||"—",
+    bank:{ name:(a.bank&&a.bank.bank)||"—", ifsc:(a.bank&&a.bank.ifsc)||"—", acctMasked:(a.bank&&a.bank.acct_masked)||"—" } };
+  const i = ps.findIndex(p=>p.id===a.id); if(i>=0) ps[i] = { ...ps[i], ...rec }; else ps.push(rec);
+  store.set("tfd_partners",ps); return rec;
 }
 
 /* ---------- validators ---------- */
@@ -261,7 +284,7 @@ function bindFile(input, out){
 }
 
 window.TFDApp = { T,$,$$,inr,store,sess,getRef,planPrice,checkCoupon,V,sha,STATES,rid,waFormat,bindFile,logoFail,
-  orderEnd,isActiveOrder,orderCovers,callMessage,updateMessage,welcomeMessage,pnlPct,sgn,BANNED,staffGuard,staffLogin,SEG_LABEL,f2,
+  orderEnd,isActiveOrder,orderCovers,callMessage,updateMessage,welcomeMessage,pnlPct,sgn,BANNED,staffGuard,staffLogin,mirrorPartner,SEG_LABEL,f2,
   getPartners,getTeam,getOrders,getContests,collectedNet,teamOf,refCodes,ordersOfPartner,partnerByRef,contestState,CONTEST_METRICS,contestScore,leaderboard,toCSV,downloadCSV,esc,dateIN,timeIN,copyText };
 
 document.addEventListener("DOMContentLoaded",()=>{

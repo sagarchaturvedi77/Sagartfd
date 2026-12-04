@@ -1,0 +1,119 @@
+"""Integration-style test of the partner/researcher flow against an in-memory Mongo (mongomock-motor)."""
+import os
+os.environ.setdefault("MONGO_URL", "mongodb://localhost:27017")
+os.environ.setdefault("DB_NAME", "test")
+os.environ.setdefault("JWT_SECRET", "x" * 32)
+from cryptography.fernet import Fernet
+os.environ["KYC_ENCRYPTION_KEY"] = Fernet.generate_key().decode()
+import asyncio
+import hashlib
+import pytest
+
+mm = pytest.importorskip("mongomock_motor")
+from fastapi.testclient import TestClient
+
+import research_partner as rp
+import server
+from auth_utils import create_access_token
+
+
+@pytest.fixture()
+def client(monkeypatch):
+    db = mm.AsyncMongoMockClient()["t"]
+    for name, coll in (("accounts", "a"), ("kyc_docs", "k"), ("otps", "o"), ("audit", "u")):
+        monkeypatch.setattr(rp, name, db[coll])
+    sent = []
+
+    async def fake_email(to, subject, html):
+        sent.append((to, subject, html))
+    monkeypatch.setattr(rp, "_email", fake_email)
+    import auth_utils
+    users = db["users"]
+    monkeypatch.setattr(auth_utils, "users_collection", users)
+    asyncio.run(users.insert_many([{"id": "admin-1", "is_active": True}, {"id": "emp-1", "is_active": True}]))
+    c = TestClient(server.app)
+    c.sent = sent
+    c.db = db
+    return c
+
+
+def admin_headers():
+    return {"Authorization": "Bearer " + create_access_token("admin-1", "admin")}
+
+
+def test_admin_adds_partner_and_partner_logs_in(client):
+    r = client.post("/api/research/admin/partners", json={"name": "Ravi Sharma", "mobile": "9876543210", "email": "ravi@example.com", "city": "Bhopal"}, headers=admin_headers())
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["id"].startswith("TFDP") and d["code"].startswith("TFD-P-") and d["link"].endswith(d["code"]) and rp.strong_password(d["password"])
+    # login works, wrong password doesn't
+    ok = client.post("/api/research/account/login", json={"id": d["id"], "password": d["password"], "role": "partner"})
+    assert ok.status_code == 200 and ok.json()["account"]["id"] == d["id"] and "password_hash" not in ok.text
+    assert client.post("/api/research/account/login", json={"id": d["id"], "password": "nope1234", "role": "partner"}).status_code == 401
+    # duplicate mobile rejected
+    assert client.post("/api/research/admin/partners", json={"name": "X Y", "mobile": "9876543210", "email": "o@example.com"}, headers=admin_headers()).status_code == 409
+    # token works on /me; staff admin token does not
+    tok = ok.json()["token"]
+    assert client.get("/api/research/account/me", headers={"Authorization": "Bearer " + tok}).status_code == 200
+    assert client.get("/api/research/account/me", headers=admin_headers()).status_code == 401
+
+
+def test_admin_endpoints_need_admin(client):
+    assert client.post("/api/research/admin/researchers", json={"name": "A B", "mobile": "9876543210", "email": "a@example.com"}).status_code == 401
+    emp = {"Authorization": "Bearer " + create_access_token("emp-1", "employee")}
+    assert client.post("/api/research/admin/researchers", json={"name": "A B", "mobile": "9876543210", "email": "a@example.com"}, headers=emp).status_code in (401, 403)
+
+
+def test_researcher_role_and_lockout(client):
+    d = client.post("/api/research/admin/researchers", json={"name": "Anil Verma", "mobile": "9123456780", "email": "anil@example.com"}, headers=admin_headers()).json()
+    assert d["id"].startswith("RSCH") and d["code"] is None
+    assert client.post("/api/research/account/login", json={"id": d["id"], "password": d["password"], "role": "partner"}).status_code == 401   # wrong role
+    for _ in range(5):
+        client.post("/api/research/account/login", json={"id": d["id"], "password": "wrong123", "role": "researcher"})
+    assert client.post("/api/research/account/login", json={"id": d["id"], "password": d["password"], "role": "researcher"}).status_code == 429
+
+
+def test_suspend_blocks_login(client):
+    d = client.post("/api/research/admin/partners", json={"name": "Ravi Sharma", "mobile": "9876543210", "email": "ravi@example.com"}, headers=admin_headers()).json()
+    assert client.post(f"/api/research/admin/accounts/{d['id']}/status", json={"status": "suspended"}, headers=admin_headers()).status_code == 200
+    assert client.post("/api/research/account/login", json={"id": d["id"], "password": d["password"]}).status_code == 403
+
+
+def _aad():
+    for d in range(10):
+        n = "23456789012" + str(d)
+        if rp.aadhaar_ok(n):
+            return n
+
+
+def test_self_registration_encrypts_kyc(client):
+    client.post("/api/research/account/otp", json={"email": "meena@example.com", "purpose": "signup"})
+    # read OTP hash and brute the 6 digits (test only)
+    rec = client.db["o"]
+    import asyncio
+    doc = asyncio.run(rec.find_one({"email": "meena@example.com"}))
+    code = next(f"{i:06d}" for i in range(10**6) if hashlib.sha256(("meena@example.com" + f"{i:06d}").encode()).hexdigest() == doc["hash"])
+    pdf = ("f.pdf", b"%PDF-1.4 secret-kyc", "application/pdf")
+    files = {k: pdf for k in ("photo", "pan_doc", "aadhaar_front", "aadhaar_back", "bank_doc")}
+    form = dict(name="Meena Rao", mobile="9812345670", email="meena@example.com", dob="1990-05-05", occupation="Teacher", password="Secret123", address="12 MG Road",
+                city="Indore", state="Madhya Pradesh", pin="452001", pan="ABCDE1234F", aadhaar=_aad(), bank_holder="Meena Rao", bank_name="HDFC", bank_account="123456789012",
+                bank_ifsc="HDFC0001234", signed_name="Meena Rao", otp=code, consent="true", agreement="true")
+    bad = client.post("/api/research/partner/register", data={**form, "otp": "000000"}, files=files)
+    assert bad.status_code == 422
+    r = client.post("/api/research/partner/register", data=form, files=files)
+    assert r.status_code == 200, r.text
+    # nothing sensitive in clear text in DB
+    dump = repr(asyncio.run(client.db["a"].find_one({"id": r.json()["id"]}))) + repr(asyncio.run(client.db["k"].find_one({})))
+    assert "ABCDE1234F" not in dump and form["aadhaar"] not in dump and "123456789012" not in dump and "secret-kyc" not in dump
+    # admin can download decrypted doc; non-admin cannot
+    pid = r.json()["id"]
+    got = client.get(f"/api/research/admin/partners/{pid}/kyc/pan_doc", headers=admin_headers())
+    assert got.status_code == 200 and got.content == b"%PDF-1.4 secret-kyc"
+    assert client.get(f"/api/research/admin/partners/{pid}/kyc/pan_doc").status_code == 401
+    # duplicate PAN blocked
+    client.post("/api/research/account/otp", json={"email": "other@example.com", "purpose": "signup"})
+    doc2 = asyncio.run(rec.find_one({"email": "other@example.com"}))
+    code2 = next(f"{i:06d}" for i in range(10**6) if hashlib.sha256(("other@example.com" + f"{i:06d}").encode()).hexdigest() == doc2["hash"])
+    dup = client.post("/api/research/partner/register", data={**form, "email": "other@example.com", "mobile": "9812345671", "otp": code2}, files=files)
+    assert dup.status_code == 409
+    # a non-image file posing as PDF is refused

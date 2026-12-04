@@ -86,3 +86,7 @@ research_partners_collection = db["research_partners"]
 research_leads_collection = db["research_leads"]
 research_subscriptions_collection = db["research_subscriptions"]   # AutoPay mandates (daily / instalments)
 research_state_collection = db["research_state"]
+research_accounts_collection = db["research_accounts"]   # partners + researchers (own login, separate from staff users)
+research_kyc_collection = db["research_kyc"]             # encrypted KYC documents
+research_otp_collection = db["research_otps"]
+research_audit_collection = db["research_audit"]

@@ -146,7 +146,7 @@
 <script src="assets/js/config.js"></script><script src="assets/js/art.js"></script><script src="assets/js/site.js"></script>
 <script>
 (function(){
-const {T,$,$$,store,sess,V,sha,STATES,rid,bindFile} = TFDApp;
+const {T,$,$$,store,sess,V,sha,STATES,rid,bindFile,mirrorPartner} = TFDApp;
 const STEPS = ["Personal","Address","KYC","Bank","Agreement","Review"];
 let step = 1; const total = STEPS.length;
 $("#state").innerHTML = '<option value="">Select state</option>'+STATES.map(s=>`<option>${s}</option>`).join("");
@@ -160,8 +160,14 @@ const v = id => $("#"+id).value.trim();
 const fileErr = id => { const f=$("#"+id).files[0]; return V.file(f); };
 
 let otpSent=false;
-$("#sendOtp").onclick=()=>{
+$("#sendOtp").onclick=async()=>{
   if(!V.mobile(v("mobile"))){ err("otp","Enter a valid mobile number in step 1."); return; }
+  if(T.BACKEND_AUTH){
+    if(!V.email(v("email"))){ err("otp","Enter a valid e-mail in step 1."); return; }
+    const r=await T.apiX("/api/research/account/otp",{body:{email:v("email").toLowerCase(),purpose:"signup"}});
+    if(!r.ok){ err("otp",T.errText(r)); return; }
+    otpSent=true; err("otp",""); $("#otpNote").textContent="A 6-digit code was sent to "+v("email")+". It is valid for 10 minutes."; return;
+  }
   otpSent=true; err("otp","");
   $("#otpNote").textContent = T.DEMO_MODE ? "Demo mode: use OTP 123456. (Live version sends a real SMS OTP.)" : "OTP sent to your mobile.";
 };
@@ -207,7 +213,7 @@ const validators = {
     bad|=err("agrC", $("#agrC").checked?"":"Please accept the agreement.");
     bad|=err("sig", v("sig").toLowerCase().replace(/\s+/g," ")===v("name").toLowerCase().replace(/\s+/g," ")?"":"Type your full name exactly as entered in step 1.");
     if(!otpSent) bad|=err("otp","Click 'Send OTP' first.");
-    else bad|=err("otp", (T.DEMO_MODE? v("otp")==="123456" : /^\d{6}$/.test(v("otp")))?"":"Incorrect OTP.");
+    else bad|=err("otp", (T.BACKEND_AUTH ? /^\d{6}$/.test(v("otp")) : (T.DEMO_MODE? v("otp")==="123456" : /^\d{6}$/.test(v("otp"))))?"":"Enter the 6-digit code.");
     return !bad; },
   6(){ return true; }
 };
@@ -238,7 +244,26 @@ $("#next").onclick=async()=>{
   await submit();
 };
 
+async function submitLive(){
+  const btn=$("#next"); btn.disabled=true; btn.textContent="Creating your account…";
+  const fd=new FormData(), put=(k,val)=>fd.append(k,val);
+  put("name",v("name")); put("mobile",v("mobile")); put("email",v("email").toLowerCase()); put("dob",v("dob")); put("occupation",v("occ")); put("password",$("#pw").value);
+  put("address",v("addr")); put("city",v("city")); put("state",v("state")); put("pin",v("pin")); put("pan",v("pan").toUpperCase()); put("aadhaar",v("aadhaar"));
+  put("bank_holder",v("bName")); put("bank_name",v("bBank")); put("bank_account",v("bAcc")); put("bank_ifsc",v("bIfsc").toUpperCase());
+  put("signed_name",v("sig")); put("otp",v("otp")); put("consent",$("#kycC").checked); put("agreement",$("#agrC").checked);
+  const ref=(TFDApp.getRef&&TFDApp.getRef())||""; if(ref) put("referred_by",ref);
+  [["photo","photo"],["panF","pan_doc"],["aF","aadhaar_front"],["aB","aadhaar_back"],["bF","bank_doc"],["proof","address_proof"]].forEach(([id,k])=>{ const f=$("#"+id).files[0]; if(f) fd.append(k,f); });
+  const r=await T.apiX("/api/research/partner/register",{form:fd});
+  if(!r.ok){ btn.disabled=false; btn.textContent="Submit & create my partner account ✓"; const m=T.errText(r,"Could not create your account. Please try again."); show(r.status===422&&/code|otp/i.test(m)?5:step); err(r.status===422&&/code|otp/i.test(m)?"otp":"agrC",m); return; }
+  const lg=await T.apiX("/api/research/account/login",{body:{id:r.data.id,password:$("#pw").value,role:"partner"}});
+  if(lg.ok){ mirrorPartner(lg.data.account); sess.set("tfd_partner_session",{id:r.data.id,token:lg.data.token,at:Date.now()}); }
+  $("#wizard").style.display="none"; $("#ok").style.display="block";
+  $("#okName").textContent=v("name").split(" ")[0]; $("#okLink").value=r.data.link; $("#okCode").textContent=r.data.code; $("#okId").textContent=r.data.id; $("#okAlt").textContent="+91 "+v("mobile")+" or "+v("email");
+  $("#wa").href="https://wa.me/?text="+encodeURIComponent("Get research calls on WhatsApp from TFD Research Desk: "+r.data.link);
+  TFDArt.hydrate($("#ok")); window.scrollTo({top:100,behavior:"smooth"});
+}
 async function submit(){
+  if(T.BACKEND_AUTH) return submitLive();
   const btn=$("#next"); btn.disabled=true; btn.textContent="Creating your account…";
   const base = location.href.replace(/[^/]*$/,"") ;
   const partners = store.get("tfd_partners",[]);

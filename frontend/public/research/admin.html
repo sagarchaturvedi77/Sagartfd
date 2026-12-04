@@ -36,6 +36,7 @@
     <button data-t="subs">Subscribers</button>
     <button data-t="auto">AutoPay &amp; collections</button>
     <button data-t="part">Partners</button>
+    <button data-t="res">Researchers</button>
     <button data-t="pay">Partner payouts</button>
     <button data-t="con">Partner contests</button>
     <button data-t="cpn">Coupons</button>
@@ -48,6 +49,7 @@
     <div class="ptab" id="t-subs"></div>
     <div class="ptab" id="t-auto"></div>
     <div class="ptab" id="t-part"></div>
+    <div class="ptab" id="t-res"></div>
     <div class="ptab" id="t-pay"></div>
     <div class="ptab" id="t-con"></div>
     <div class="ptab" id="t-cpn"></div>
@@ -64,7 +66,8 @@ const {T,$,$$,inr,store,sess,planPrice,staffGuard,staffLogin,isActiveOrder,callM
 const esc = s => String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const dt = x => new Date(x).toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"});
 const tm = x => new Date(x).toLocaleString("en-IN",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
-const get = {orders:()=>store.get("tfd_orders",[]), partners:()=>store.get("tfd_partners",[]), payouts:()=>store.get("tfd_payouts",[]), calls:()=>store.get("tfd_calls",[]), dels:()=>store.get("tfd_deliveries",[])};
+let LIVE=null, lastCred=null;
+const get = {orders:()=>store.get("tfd_orders",[]), partners:()=>LIVE?LIVE.partners:store.get("tfd_partners",[]), payouts:()=>store.get("tfd_payouts",[]), calls:()=>store.get("tfd_calls",[]), dels:()=>store.get("tfd_deliveries",[])};
 const coll = o => (o.collectedNet!=null?o.collectedNet:o.net);
 const billing = o => o.payMode==="daily" ? "Daily AutoPay" : T.BILLING[o.months].label + (o.payMode==="inst"?" · 2 instalments":"");
 const status = o => o.cancelled ? '<span class="badge bad">Cancelled</span>' : o.paused ? '<span class="badge warn">Paused (debit failed)</span>' : isActiveOrder(o) ? '<span class="badge">Active</span>' : '<span class="badge gray">Expired</span>';
@@ -75,12 +78,12 @@ const earned = code => pOrders(code).filter(o=>!o.cancelled).reduce((a,o)=>a+col
 const paidOut = code => get.payouts().filter(x=>x.code===code).reduce((a,x)=>a+x.amount,0);
 
 /* login */
-function enter(){ const s=staffGuard("admin"); if(!s) return; $("#login").style.display="none"; $("#portal").style.display="grid"; $("#who").textContent="Signed in as "+s.name; renderAll(); }
+function enter(){ const s=staffGuard("admin"); if(!s) return; if(T.BACKEND_AUTH) loadLive(); $("#login").style.display="none"; $("#portal").style.display="grid"; $("#who").textContent="Signed in as "+s.name; renderAll(); }
 $("#lf").addEventListener("submit",async e=>{ e.preventDefault(); if(await staffLogin("admin",$("#lid").value,$("#lpw").value)) enter(); else $("#lerr").textContent="Incorrect ID or password."; });
 $("#out").onclick=()=>{ sess.del("tfd_staff_admin"); location.reload(); };
 $$(".pside button[data-t]").forEach(b=>b.onclick=()=>{ $$(".pside button").forEach(x=>x.classList.toggle("on",x===b)); $$(".ptab").forEach(t=>t.classList.toggle("on",t.id==="t-"+b.dataset.t)); });
 
-function renderAll(){ ov(); subs(); auto(); part(); pay(); con(); cpn(); calls(); set(); }
+function renderAll(){ ov(); subs(); auto(); part(); res(); pay(); con(); cpn(); calls(); set(); }
 const head = (h,p) => `<h2 class="serif">${h}</h2><div class="psub">${p}</div>`;
 const empty = m => `<div class="hint" style="padding:14px">${m}</div>`;
 
@@ -110,6 +113,10 @@ document.addEventListener("click",e=>{
   if(a==="react")  mutateOrder(id,x=>{ x.cancelled=false; });
   if(a==="collect") mutateOrder(id,x=>{ const s=x.schedule.find(i=>i.no===+b.dataset.no); if(s&&s.status!=="paid"){ s.status="paid"; x.collectedNet=coll(x)+s.net; x.scheduledNet=Math.max(0,(x.scheduledNet||0)-s.net); x.paused=false; } });
   if(a==="fail")   mutateOrder(id,x=>{ const s=x.schedule.find(i=>i.no===+b.dataset.no); if(s){ s.status="failed"; x.paused=true; } });
+  if(a==="rstat" || (a==="pstat" && T.BACKEND_AUTH)){ setStatus(id,b.dataset.to||(b.textContent.trim()==="Suspend"?"suspended":"active")); return; }
+  if(a==="rreset"){ resetPw(id); return; }
+  if(a==="credx"){ lastCred=null; renderAll(); return; }
+  if(a==="credcp"){ const c=lastCred; if(c) TFDApp.copyText(`TFD Research Desk — ${c.role==="partner"?"Partner":"Researcher"} login\nName: ${c.name}\nID: ${c.id}\nPassword: ${c.password}\nLogin: ${c.loginPage}${c.link?"\nYour referral link: "+c.link:""}`); b.textContent="Copied ✓"; return; }
   if(a==="pstat")  { const p=get.partners(); const x=p.find(y=>y.id===id); if(x){ x.status = x.status==="active"?"suspended":"active"; store.set("tfd_partners",p); renderAll(); } }
   if(a==="ctog")   { const c=store.get("tfd_coupons",{}); const cur=T.COUPONS[id]; c[id]={...cur,disabled:!cur.disabled}; store.set("tfd_coupons",c); Object.assign(T.COUPONS,c); renderAll(); }
   if(a==="view")   { const c=get.calls().find(y=>y.id===id); $("#cv").innerHTML = c?`<div class="two"><div><h3>${esc(c.symbol)} · ${c.segment}</h3><p class="hint">Published ${tm(c.at)} by ${esc(c.by)} · locked (cannot be edited)</p><div class="phone light" style="margin:10px auto 0"><div class="screen" style="height:auto;min-height:260px"><div class="wa-top"><div class="wa-av">TFD</div><div><b>TFD Research Desk</b><small>Business account</small></div></div><div class="chat"><div class="msg">${waFormat(c.message)}</div>${c.updates.map(u=>`<div class="msg upd">${waFormat(u.message)}</div>`).join("")}</div></div></div></div>
@@ -132,8 +139,64 @@ function auto(){
 /* ---------- partners ---------- */
 function part(){
   const ps=get.partners();
-  $("#t-part").innerHTML = head("Partners","Registered partners with masked KYC. Suspend to stop new tracking and payouts.")+`<div class="card tbl">${ps.length?`<table><thead><tr><th>ID / Code</th><th>Name</th><th>Contact</th><th>KYC (masked)</th><th>Bank</th><th>Clients</th><th>Commission</th><th>Status</th><th></th></tr></thead><tbody>${ps.map(p=>{ const n=pOrders(p.code).length, tmN=teamOf(p).length; return `<tr><td class="mono">${p.id}<br>${p.code}</td><td>${esc(p.name)}<div class="hint">${esc(p.city)}, ${esc(p.state)}</div></td><td>+91 ${p.mobile}<div class="hint">${esc(p.email)}</div></td><td>PAN ${p.panMasked}<div class="hint">Aadhaar …${p.aadhaarLast4}</div></td><td>${esc(p.bank.name)}<div class="hint">${p.bank.acctMasked} · ${p.bank.ifsc}</div></td><td>${n}${tmN?`<div class="hint">team of ${tmN}</div>`:""}</td><td>${inr(earned(p.code))}</td><td>${p.status==="active"?'<span class="badge">Active</span>':'<span class="badge bad">Suspended</span>'}</td><td><button class="btn btn-ghost sm" data-a="pstat" data-id="${p.id}">${p.status==="active"?"Suspend":"Activate"}</button></td></tr>`;}).join("")}</tbody></table>`:empty("No partners yet.")}</div>`;
+  $("#t-part").innerHTML = head("Partners","Registered partners with masked KYC. Suspend to stop new tracking and payouts.")+addCard("partner")+`<div class="card tbl">${ps.length?`<table><thead><tr><th>ID / Code</th><th>Name</th><th>Contact</th><th>KYC (masked)</th><th>Bank</th><th>Clients</th><th>Commission</th><th>Status</th><th></th></tr></thead><tbody>${ps.map(p=>{ const n=pOrders(p.code).length, tmN=teamOf(p).length; return `<tr><td class="mono">${p.id}<br>${p.code}</td><td>${esc(p.name)}<div class="hint">${esc(p.city)}, ${esc(p.state)}</div></td><td>+91 ${p.mobile}<div class="hint">${esc(p.email)}</div></td><td>PAN ${p.panMasked}<div class="hint">Aadhaar …${p.aadhaarLast4}</div></td><td>${esc(p.bank.name)}<div class="hint">${p.bank.acctMasked} · ${p.bank.ifsc}</div></td><td>${n}${tmN?`<div class="hint">team of ${tmN}</div>`:""}</td><td>${inr(earned(p.code))}</td><td>${p.status==="active"?'<span class="badge">Active</span>':'<span class="badge bad">Suspended</span>'}</td><td><button class="btn btn-ghost sm" data-a="pstat" data-id="${p.id}">${p.status==="active"?"Suspend":"Activate"}</button></td></tr>`;}).join("")}</tbody></table>`:empty("No partners yet.")}</div>`;
 }
+
+/* ---------- add partner / researcher, researchers tab ---------- */
+const tok = () => (staffGuard("admin")||{}).token;
+const mapAcc = a => ({id:a.id,code:a.code,name:a.name,mobile:a.mobile,email:a.email,city:a.city||"",state:a.state||"",status:a.status,panMasked:a.pan_masked||"Pending KYC",aadhaarLast4:a.aadhaar_last4||"—",bank:{name:(a.bank&&a.bank.bank)||"—",ifsc:(a.bank&&a.bank.ifsc)||"—",acctMasked:(a.bank&&a.bank.acct_masked)||"—"}});
+async function loadLive(){ const r=await T.apiX("/api/research/admin/accounts",{method:"GET",token:tok()}); if(r.ok){ LIVE={partners:r.data.filter(a=>a.role==="partner").map(mapAcc),researchers:r.data.filter(a=>a.role==="researcher")}; renderAll(); } }
+const getResearchers = () => LIVE?LIVE.researchers:store.get("tfd_researchers",[]);
+const baseUrl = location.href.replace(/[^/]*$/,"");
+function pwGen(){ const L="ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz", N="23456789", r=n=>crypto.getRandomValues(new Uint32Array(n)); return Array.from(r(6),x=>L[x%L.length]).join("")+"@"+Array.from(r(3),x=>N[x%N.length]).join(""); }
+function addCard(role){
+  const P=role==="partner";
+  return `<div class="card"><h3>Add ${P?"partner":"researcher"}</h3><div class="hint" style="margin-bottom:10px">${P?"Creates the partner's ID, password and referral link instantly. They can complete KYC later from their profile.":"Creates the researcher's ID and password for the Research portal."}</div>
+   <form class="addf" data-role="${role}" novalidate><div class="grid2"><div class="fld"><label>Full name</label><input name="name" type="text"></div><div class="fld"><label>Mobile</label><input name="mobile" type="text" maxlength="10" inputmode="numeric"></div><div class="fld"><label>E-mail</label><input name="email" type="email"></div>${P?'<div class="fld"><label>City</label><input name="city" type="text"></div><div class="fld"><label>State</label><input name="state" type="text"></div>':""}</div>
+   <div class="ferr addErr" style="margin-bottom:8px"></div><button class="btn btn-primary sm" type="submit">Create &amp; show login</button></form>${credCard(role)}</div>`;
+}
+function credCard(role){
+  const c=lastCred; if(!c||c.role!==role) return "";
+  const msg=`TFD Research Desk — ${role==="partner"?"Partner":"Researcher"} login\nID: ${c.id}\nPassword: ${c.password}\nLogin: ${c.loginPage}${c.link?"\nYour referral link: "+c.link:""}`;
+  return `<div class="note ok" style="margin-top:14px;text-align:left"><b>${esc(c.name)} — account created.</b> Share these now; the password is shown only once.
+   <div class="review" style="grid-template-columns:1fr;margin:10px 0"><div><span>ID</span><b class="mono">${esc(c.id)}</b></div><div><span>Password</span><b class="mono">${esc(c.password)}</b></div><div><span>Login page</span>${esc(c.loginPage)}</div>${c.link?`<div><span>Referral link</span>${esc(c.link)}</div>`:""}</div>
+   <div class="row-actions"><button class="btn btn-dark sm" data-a="credcp">Copy all</button><a class="btn btn-ghost sm" target="_blank" rel="noopener" href="https://wa.me/${c.mobile?"91"+c.mobile:""}?text=${encodeURIComponent(msg)}">Send on WhatsApp</a><button class="btn btn-ghost sm" data-a="credx">Done</button></div></div>`;
+}
+function res(){
+  const rs=getResearchers();
+  $("#t-res").innerHTML = head("Researchers","People who can sign in to the Research portal and publish calls.")+addCard("researcher")+`<div class="card tbl">${rs.length?`<table><thead><tr><th>ID</th><th>Name</th><th>Contact</th><th>Status</th><th></th></tr></thead><tbody>${rs.map(r=>`<tr><td class="mono">${esc(r.id)}</td><td>${esc(r.name)}</td><td>+91 ${esc(r.mobile)}<div class="hint">${esc(r.email)}</div></td><td>${r.status==="active"?'<span class="badge">Active</span>':'<span class="badge bad">Suspended</span>'}</td><td><div class="row-actions"><button class="btn btn-ghost sm" data-a="rstat" data-id="${r.id}" data-to="${r.status==="active"?"suspended":"active"}">${r.status==="active"?"Suspend":"Activate"}</button>${T.BACKEND_AUTH?`<button class="btn btn-ghost sm" data-a="rreset" data-id="${r.id}">New password</button>`:""}</div></td></tr>`).join("")}</tbody></table>`:empty("No researchers added yet. The demo login analyst / Research@123 still works until you go live.")}</div>`;
+}
+async function setStatus(id,to){
+  if(T.BACKEND_AUTH){ const r=await T.apiX("/api/research/admin/accounts/"+encodeURIComponent(id)+"/status",{token:tok(),body:{status:to}}); if(r.ok) loadLive(); return; }
+  const rs=store.get("tfd_researchers",[]), x=rs.find(y=>y.id===id); if(x){ x.status=to; store.set("tfd_researchers",rs); renderAll(); }
+}
+async function resetPw(id){
+  const r=await T.apiX("/api/research/admin/accounts/"+encodeURIComponent(id)+"/reset-password",{token:tok(),body:{}}); if(!r.ok) return;
+  const a=getResearchers().find(x=>x.id===id)||{}; lastCred={role:"researcher",id,name:a.name||id,password:r.data.password,loginPage:baseUrl+"research.html",mobile:a.mobile}; renderAll();
+}
+document.addEventListener("submit",async e=>{
+  const f=e.target.closest("form.addf"); if(!f) return; e.preventDefault();
+  const role=f.dataset.role, P=role==="partner", g=n=>(f.elements[n]?f.elements[n].value:"").trim(), er=f.querySelector(".addErr"); er.textContent="";
+  const d={name:g("name"),mobile:g("mobile"),email:g("email").toLowerCase(),city:g("city"),state:g("state")};
+  if(d.name.length<3) return er.textContent="Enter the full name.";
+  if(!TFDApp.V.mobile(d.mobile)) return er.textContent="Enter a valid 10-digit mobile number.";
+  if(!TFDApp.V.email(d.email)) return er.textContent="Enter a valid e-mail.";
+  const btn=f.querySelector("button[type=submit]"); btn.disabled=true;
+  if(T.BACKEND_AUTH){
+    const r=await T.apiX("/api/research/admin/"+(P?"partners":"researchers"),{token:tok(),body:{name:d.name,mobile:d.mobile,email:d.email,city:d.city||null,state:d.state||null}});
+    btn.disabled=false; if(!r.ok) return er.textContent=T.errText(r);
+    lastCred={role,id:r.data.id,name:d.name,mobile:d.mobile,password:r.data.password,link:r.data.link,loginPage:r.data.login_page}; await loadLive(); return;
+  }
+  const all=P?store.get("tfd_partners",[]):store.get("tfd_researchers",[]), other=P?store.get("tfd_researchers",[]):store.get("tfd_partners",[]);
+  if(all.concat(other).some(x=>x.mobile===d.mobile||String(x.email).toLowerCase()===d.email)){ btn.disabled=false; return er.textContent="This mobile or e-mail already has an account."; }
+  const id=(P?"TFDP":"RSCH")+(1001+all.length), pw=pwGen(), pwHash=await TFDApp.sha(id+":"+pw);
+  if(P){ let code; do{ code="TFD-P-"+Array.from(crypto.getRandomValues(new Uint32Array(4)),x=>"ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[x%32]).join(""); }while(all.some(x=>x.code===code));
+    all.push({id,code,name:d.name,mobile:d.mobile,email:d.email,city:d.city,state:d.state,createdAt:new Date().toISOString(),status:"active",pwHash,panMasked:"Pending KYC",aadhaarLast4:"—",bank:{name:"—",ifsc:"—",acctMasked:"—"}});
+    store.set("tfd_partners",all); lastCred={role,id,name:d.name,mobile:d.mobile,password:pw,link:baseUrl+"index.html?ref="+code,loginPage:baseUrl+"partner-login.html"}; }
+  else { all.push({id,name:d.name,mobile:d.mobile,email:d.email,status:"active",pwHash,createdAt:new Date().toISOString()}); store.set("tfd_researchers",all);
+    lastCred={role,id,name:d.name,mobile:d.mobile,password:pw,loginPage:baseUrl+"research.html"}; }
+  btn.disabled=false; renderAll();
+});
 
 /* ---------- payouts ---------- */
 function pay(){
