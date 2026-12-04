@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Partner Login | TFD Research Desk</title>
+<meta name="description" content="Partner login for TFD Research Desk.">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="theme-color" content="#0A1B33"><meta name="author" content="The Financial Doctor">
+<link rel="icon" type="image/png" href="assets/img/favicon.png"><link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
+<meta name="robots" content="noindex,nofollow">
+<link rel="stylesheet" href="assets/css/site.css"><link rel="stylesheet" href="assets/css/portal.css">
+<link rel="stylesheet" href="assets/css/theme.css">
+</head>
+<body data-fx>
+<div class="plogin">
+  <div class="l">
+    <div>
+      <img class="brand-img" src="assets/img/logo.png" alt="The Financial Doctor" onerror="this.outerHTML='<b style=&quot;font-size:22px&quot;>The Financial Doctor</b>'">
+      <h1>Partner portal</h1>
+      <p style="color:#C9D6EA;font-size:16px;max-width:430px">Track your clients, leads and team — and see your commission grow in one place.</p>
+      <ul style="margin-top:26px;padding:0">
+        <li>Your unique referral link and your team's links</li>
+        <li>Commission calculator, lead tracker and reports you can download</li>
+        <li>Partner contests with rewards</li>
+        <li>70% of the net fee on every client you bring</li>
+      </ul>
+    </div>
+    <div class="foot">← <a href="index.html" style="color:#9FB4D4;text-decoration:underline">Back to TFD Research Desk website</a> &nbsp;·&nbsp; Not a partner yet? <a href="partner.html" style="color:#FFD27A;text-decoration:underline">Learn about the program</a></div>
+  </div>
+  <div class="r">
+    <div class="box">
+      <div class="fcard" id="loginCard">
+        <div class="eyebrow">Partner login</div>
+        <h3 style="font-size:26px;margin-bottom:4px">Welcome back</h3><div class="fsub">Use your Partner ID, registered mobile, email or partner code.</div>
+        <form id="lf" novalidate>
+          <div class="fld"><label>Partner ID / mobile / email</label><input type="text" id="lid" autocomplete="username"></div>
+          <div class="fld"><label>Password</label><input type="password" id="lpw" autocomplete="current-password"></div>
+          <div class="ferr" id="lerr" style="margin-bottom:10px"></div>
+          <button class="btn btn-primary btn-block" type="submit">Login</button>
+        </form>
+        <div style="display:flex;justify-content:space-between;gap:10px;margin-top:16px;font-size:14px"><a href="#" id="forgot" style="color:var(--green-d);font-weight:600">Forgot password?</a><a href="partner-join.html" style="color:var(--green-d);font-weight:700">Become a partner</a></div>
+        <p class="hint" style="margin-top:14px;text-align:center">Preview build: works only for partners created in this browser.</p>
+      </div>
+
+      <div class="fcard" id="resetCard" style="display:none">
+        <div class="eyebrow">Reset password</div>
+        <h3 style="font-size:24px;margin-bottom:4px">Create a new password</h3><div class="fsub">Verify with the OTP sent to your registered mobile.</div>
+        <form id="rf" novalidate>
+          <div class="fld"><label>Partner ID / mobile / email</label><input type="text" id="rid"></div>
+          <div class="fld"><label>OTP</label><div style="display:flex;gap:8px"><input type="text" id="rotp" maxlength="6" inputmode="numeric" style="flex:1"><button class="btn btn-ghost sm" type="button" id="rsend">Send OTP</button></div><div class="hint" id="rhint">Demo mode: use OTP 123456.</div></div>
+          <div class="fld"><label>New password</label><input type="password" id="rpw" autocomplete="new-password"><div class="hint">Min 8 characters with letters and numbers.</div></div>
+          <div class="ferr" id="rerr" style="margin-bottom:10px"></div>
+          <button class="btn btn-primary btn-block" type="submit">Set new password</button>
+        </form>
+        <div style="margin-top:14px;text-align:center"><a href="#" id="back" style="color:var(--green-d);font-weight:600;font-size:14px">← Back to login</a></div>
+      </div>
+    </div>
+  </div>
+</div>
+<script src="assets/js/config.js"></script><script src="assets/js/art.js"></script><script src="assets/js/site.js"></script>
+<script>
+(function(){
+const {$,store,sess,sha} = TFDApp;
+if(sess.get("tfd_partner_session",null)) location.replace("partner-dashboard.html");
+const find = id => store.get("tfd_partners",[]).find(x=>x.id.toLowerCase()===id.toLowerCase()||x.mobile===id||x.email.toLowerCase()===id.toLowerCase()||x.code===id.toUpperCase());
+$("#lf").addEventListener("submit",async e=>{
+  e.preventDefault(); $("#lerr").textContent="";
+  const id=$("#lid").value.trim(), pw=$("#lpw").value;
+  if(!id||!pw){ $("#lerr").textContent="Enter your login ID and password."; return; }
+  const p=find(id);
+  if(!p || p.pwHash!==await sha(p.id+":"+pw)){ $("#lerr").textContent="Incorrect ID or password."; return; }
+  if(p.status==="suspended"){ $("#lerr").textContent="Your account is suspended. Please contact TFD."; return; }
+  if(p.status!=="active"){ $("#lerr").textContent="Your account is pending approval."; return; }
+  sess.set("tfd_partner_session",{id:p.id,at:Date.now()}); location.href="partner-dashboard.html";
+});
+$("#forgot").onclick=e=>{ e.preventDefault(); $("#loginCard").style.display="none"; $("#resetCard").style.display=""; };
+$("#back").onclick=e=>{ e.preventDefault(); $("#resetCard").style.display="none"; $("#loginCard").style.display=""; };
+let sent=false;
+$("#rsend").onclick=()=>{ if(!find($("#rid").value.trim())){ $("#rerr").textContent="No partner found with this ID / mobile / email."; return; } $("#rerr").textContent=""; sent=true; $("#rhint").textContent="OTP sent (demo: 123456)."; };
+$("#rf").addEventListener("submit",async e=>{
+  e.preventDefault(); const p=find($("#rid").value.trim()), pw=$("#rpw").value, err=$("#rerr");
+  if(!p){ err.textContent="No partner found with this ID / mobile / email."; return; }
+  if(!sent){ err.textContent="Click “Send OTP” first."; return; }
+  if($("#rotp").value!=="123456"){ err.textContent="Incorrect OTP."; return; }
+  if(!(pw.length>=8&&/[A-Za-z]/.test(pw)&&/\d/.test(pw))){ err.textContent="Password needs 8+ characters with letters and numbers."; return; }
+  const ps=store.get("tfd_partners",[]), x=ps.find(y=>y.id===p.id); x.pwHash=await sha(p.id+":"+pw); store.set("tfd_partners",ps);
+  err.textContent=""; $("#resetCard").style.display="none"; $("#loginCard").style.display=""; $("#lerr").style.color="var(--green-d)"; $("#lerr").textContent="✓ Password updated. Please login."; $("#lid").value=p.id;
+});
+})();
+</script>
+<script src="assets/js/fx.js"></script>
+</body>
+</html>

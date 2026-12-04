@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Subscribe to Research Plans | TFD Research Desk</title>
+<meta name="description" content="Choose your research plan and complete your subscription. Pay in full, in 3 instalments or via daily AutoPay.">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="theme-color" content="#0A1B33"><meta name="author" content="The Financial Doctor">
+<link rel="icon" type="image/png" href="assets/img/favicon.png"><link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
+<link rel="stylesheet" href="assets/css/site.css">
+<link rel="stylesheet" href="assets/css/theme.css">
+</head>
+<body data-active="plans" data-fx>
+<div id="site-header"></div>
+
+<div class="pagehead"><div class="wrap"><h1 class="serif">Complete your subscription</h1><p>Tell us a little about yourself. Your calls will be sent to the WhatsApp number you enter here.</p></div></div>
+
+<section style="padding:44px 0 80px;background:var(--bg)">
+<div class="wrap">
+  <div class="checkout" id="co">
+    <form id="form" novalidate>
+      <div class="fcard" style="margin-bottom:20px">
+        <h3>1 · Your plan</h3><div class="fsub">You can change the plan or period here.</div>
+        <div class="grid2">
+          <div class="fld"><label>Plan</label><select id="planSel"></select></div>
+          <div class="fld"><label>Period</label><select id="perSel"></select></div>
+        </div>
+        <div class="hint" id="planNote"></div>
+        <div class="fld" style="margin-top:16px"><label>How do you want to pay?</label><div class="payopts" id="payopts"></div></div>
+        <div id="apBox" style="display:none">
+          <div class="fld"><label>AutoPay method</label><select id="apMethod"></select></div>
+          <div class="note info" id="apNote" style="margin-bottom:0"></div>
+        </div>
+      </div>
+
+      <div class="fcard" style="margin-bottom:20px">
+        <h3>2 · Your details</h3><div class="fsub">As per your PAN / ID. Used for onboarding and your GST invoice. If you do not complete the subscription, TFD or the partner who shared this link may contact you on WhatsApp to help.</div>
+        <div class="grid2">
+          <div class="fld"><label>Full name <span class="req">*</span></label><input type="text" id="name" autocomplete="name"><div class="ferr" data-e="name"></div></div>
+          <div class="fld"><label>WhatsApp number <span class="req">*</span></label><input type="tel" id="mobile" maxlength="10" inputmode="numeric" placeholder="10-digit mobile"><div class="ferr" data-e="mobile"></div></div>
+          <div class="fld"><label>Email <span class="req">*</span></label><input type="email" id="email" autocomplete="email"><div class="ferr" data-e="email"></div></div>
+          <div class="fld"><label>Date of birth <span class="req">*</span></label><input type="date" id="dob"><div class="ferr" data-e="dob"></div></div>
+          <div class="fld"><label>PAN <span class="req">*</span></label><input type="text" id="pan" maxlength="10" placeholder="ABCDE1234F" style="text-transform:uppercase"><div class="ferr" data-e="pan"></div></div>
+          <div class="fld"><label>Pin code <span class="req">*</span></label><input type="text" id="pin" maxlength="6" inputmode="numeric"><div class="ferr" data-e="pin"></div></div>
+        </div>
+        <div class="fld"><label>Address <span class="req">*</span></label><input type="text" id="addr" placeholder="House / street / area"><div class="ferr" data-e="addr"></div></div>
+        <div class="grid2">
+          <div class="fld"><label>City <span class="req">*</span></label><input type="text" id="city"><div class="ferr" data-e="city"></div></div>
+          <div class="fld"><label>State <span class="req">*</span></label><select id="state"></select><div class="ferr" data-e="state"></div></div>
+        </div>
+      </div>
+
+      <div class="fcard" style="margin-bottom:20px">
+        <h3>3 · Your trading profile</h3><div class="fsub">Helps us understand your experience and risk. This is a regulatory requirement for research services.</div>
+        <div class="grid2">
+          <div class="fld"><label>Trading experience <span class="req">*</span></label><select id="exp"><option value="">Select</option><option>Less than 1 year</option><option>1 – 3 years</option><option>3 – 5 years</option><option>More than 5 years</option></select><div class="ferr" data-e="exp"></div></div>
+          <div class="fld"><label>Capital you plan to trade with <span class="req">*</span></label><select id="capital"><option value="">Select</option><option>Below ₹1 lakh</option><option>₹1 – 3 lakh</option><option>₹3 – 10 lakh</option><option>Above ₹10 lakh</option></select><div class="ferr" data-e="capital"></div></div>
+        </div>
+        <div class="fld"><label>Your risk appetite <span class="req">*</span></label>
+          <div class="opts" id="risk"><label><input type="radio" name="risk" value="Low">Low</label><label><input type="radio" name="risk" value="Moderate">Moderate</label><label><input type="radio" name="risk" value="High">High</label></div><div class="ferr" data-e="risk"></div></div>
+        <div class="fld"><label>Do you use a broker account? <span class="req">*</span></label>
+          <input type="text" id="broker" placeholder="e.g. Zerodha, Groww, Angel One, Upstox"><div class="ferr" data-e="broker"></div></div>
+      </div>
+
+      <div class="fcard">
+        <h3>4 · Partner code &amp; declarations</h3><div class="fsub">&nbsp;</div>
+        <div class="fld"><label>Partner / referral code (optional)</label><input type="text" id="ref" maxlength="20" placeholder="e.g. TFD-P-XXXX" style="text-transform:uppercase"><div class="hint" id="refNote"></div></div>
+        <label class="chk"><input type="checkbox" id="k0"><span>I am 18 years or older. <span class="req">*</span></span></label>
+        <label class="chk"><input type="checkbox" id="k1"><span>I agree to receive research calls and service messages on the WhatsApp number above. <span class="req">*</span></span></label>
+        <label class="chk"><input type="checkbox" id="k2"><span>I have read and accept the <a href="legal.html#risk" target="_blank">Risk Disclosure</a>, <a href="legal.html#mitc" target="_blank">MITC</a>, <a href="legal.html#refund" target="_blank">Refund Policy</a> and <a href="legal.html#privacy" target="_blank">Privacy Policy</a>. I understand returns are not assured and trading can cause loss. <span class="req">*</span></span></label>
+        <label class="chk"><input type="checkbox" id="k3"><span>I understand TFD provides research views only and does not trade or manage money on my behalf. <span class="req">*</span></span></label>
+        <label class="chk" id="k4w" style="display:none"><input type="checkbox" id="k4"><span id="k4t"></span></label>
+        <div class="ferr" data-e="consent" style="margin-bottom:10px"></div>
+        <button class="btn btn-primary btn-block" id="payBtn" type="submit">Proceed to secure payment</button>
+        <p class="hint center" style="margin-top:10px"><span style="display:inline-block;width:14px;height:14px;vertical-align:-2px" data-icon="lock"></span> Payment is accepted only into the official company account.</p>
+      </div>
+    </form>
+
+    <aside class="sticky">
+      <div class="fcard sum">
+        <h3>Order summary</h3><div class="fsub" id="sumPlan"></div>
+        <div id="sumRows"></div>
+        <div class="coupon"><input type="text" id="coupon" placeholder="Coupon code" maxlength="20"><button class="btn btn-dark sm" id="applyC" type="button">Apply</button></div>
+        <div class="cmsg" id="cmsg"></div>
+        <div class="assure">
+          <div><span data-icon="shield"></span>Every call comes with a stop-loss</div>
+          <div><span data-icon="lock"></span>Pay only into the official company account</div>
+          <div><span data-icon="doc"></span>GST invoice sent to your email</div>
+          <div><span data-icon="bell"></span>Daily AutoPay: cancel anytime by replying STOP</div>
+        </div>
+        <div class="note info" style="margin:14px 0 0;font-size:12.5px"><b>Demo coupons:</b> WELCOME10 (10% off), TFD500 (₹500 off)</div>
+      </div>
+    </aside>
+  </div>
+
+  <div id="done" style="display:none;max-width:680px;margin:0 auto">
+    <div class="fcard success">
+      <div class="big" data-icon="check"></div>
+      <h2 class="serif" style="font-size:28px;margin-bottom:6px">Details received</h2>
+      <p style="color:var(--muted)" id="doneTxt"></p>
+      <div class="credbox" id="doneBox"></div>
+      <div class="note" style="text-align:left"><b>Preview build:</b> no payment was taken and nothing was sent. In the live version this step opens the secure payment page; after payment you receive the welcome message on WhatsApp.</div>
+      <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap"><a href="index.html" class="btn btn-dark">Back to home</a><a href="index.html#messages" class="btn btn-ghost">See sample messages</a></div>
+    </div>
+  </div>
+</div>
+</section>
+
+<div id="site-footer"></div>
+<script src="assets/js/config.js"></script><script src="assets/js/art.js"></script><script src="assets/js/site.js"></script>
+<script>
+(function(){
+const {T,$,$$,inr,store,getRef,planPrice,checkCoupon,V,STATES,rid} = TFDApp;
+const q = new URLSearchParams(location.search);
+let plan = T.PLANS.find(p=>p.id===q.get("plan")) || T.PLANS[0];
+let months = T.BILLING[+q.get("m")] ? +q.get("m") : 1;
+let applied = null;   // {code, coupon}
+let mode = "full";    // "full" | "inst" | "daily"
+
+$("#planSel").innerHTML = T.PLANS.map(p=>`<option value="${p.id}">${p.name} — ${inr(p.monthly)}/month</option>`).join("");
+$("#perSel").innerHTML  = Object.keys(T.BILLING).map(m=>`<option value="${m}">${T.BILLING[m].daily?"Daily — pay per market day (AutoPay)":T.BILLING[m].label+(T.BILLING[m].discount?" (save "+T.BILLING[m].discount*100+"%)":"")}</option>`).join("");
+$("#apMethod").innerHTML = T.AUTOPAY_METHODS.map(m=>`<option>${m}</option>`).join("");
+$("#state").innerHTML   = '<option value="">Select state</option>' + STATES.map(s=>`<option>${s}</option>`).join("");
+$("#planSel").value = plan.id; $("#perSel").value = months;
+
+const ref = getRef(); if(ref){ $("#ref").value = ref; }
+/* Drop-off capture: name + mobile (+ email/city/plan) saved so the partner who shared the link can follow up. No PAN / address / bank data is saved here. */
+let capT=null;
+const gv=id=>($("#"+id)||{value:""}).value.trim();
+function capture(){
+  const nm=gv("name"), mb=gv("mobile"); if(nm.length<3||!V.mobile(mb)) return;
+  const list=store.get("tfd_abandoned",[]); let a=list.find(x=>x.mobile===mb);
+  const deep = V.pan(($("#pan").value||"").toUpperCase()) && gv("addr").length>=6;
+  const d={name:nm,mobile:mb,email:V.email(gv("email"))?gv("email"):"",city:gv("city"),plan:plan.id,planName:plan.name,months,ref:($("#ref").value.trim().toUpperCase()||null),step:deep?"Filled all details, did not pay":"Entered contact details, did not finish",updated:new Date().toISOString()};
+  if(a) Object.assign(a,d); else list.push({id:rid("AB-"),at:d.updated,...d});
+  store.set("tfd_abandoned",list);
+}
+const capSoon=()=>{ clearTimeout(capT); capT=setTimeout(capture,700); };
+["name","mobile","email","city","addr","pan","planSel","perSel"].forEach(i=>{ const el=$("#"+i); el&&["input","change"].forEach(ev=>el.addEventListener(ev,capSoon)); });
+window.addEventListener("pagehide",capture);
+
+function refNote(){
+  const c = $("#ref").value.trim().toUpperCase(); const n=$("#refNote");
+  if(!c){ n.textContent=""; return; }
+  const f = TFDApp.partnerByRef(c), found = f && f.partner;
+  n.textContent = found ? "✓ Referred by "+(f.member?f.member.name.split(" ")[0]+" (team of partner "+found.name.split(" ")[0]+")":"partner "+found.name.split(" ")[0]) : "Code will be verified when you pay.";
+  n.style.color = found ? "var(--green-d)" : "var(--muted)";
+}
+$("#ref").oninput = refNote; refNote();
+
+function dueDate(d){ const x=new Date(Date.now()+d*864e5); return x.toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"}); }
+function payOptions(){
+  const daily = T.BILLING[months].daily, instOk = months >= T.INSTALLMENTS.minMonths;
+  if(daily) mode="daily"; else if(mode==="daily" || (mode==="inst" && !instOk)) mode="full";
+  const pr = planPrice(plan, months, applied?applied.coupon:null, "inst");
+  const full = planPrice(plan, months, applied?applied.coupon:null, "full");
+  let h="";
+  if(daily){
+    h=`<label class="po"><input type="radio" name="pm" value="daily" checked><div><b>Daily AutoPay <span class="badge">${inr(planPrice(plan,0,null).total)} per market day incl. GST</span></b><span>${T.DAILY_NOTE}</span></div></label>`;
+  } else {
+    h=`<label class="po"><input type="radio" name="pm" value="full" ${mode==="full"?"checked":""}><div><b>Pay in full — ${inr(full.total)} now</b><span>Single payment by UPI, card or net banking.</span></div></label>
+       <label class="po ${instOk?"":"off"}"><input type="radio" name="pm" value="inst" ${mode==="inst"?"checked":""} ${instOk?"":"disabled"}><div><b>${T.INSTALLMENTS.count} instalments with AutoPay${instOk?` — ${inr(pr.schedule[0].amount)} today`:""}</b><span>${instOk?"Pay one-third now; the rest is auto-debited on the due dates.":"Available on 3-month and 6-month plans."}</span></div></label>`;
+  }
+  $("#payopts").innerHTML=h;
+  $$('input[name="pm"]').forEach(r=>r.onchange=()=>{ mode=r.value; summary(); });
+}
+function summary(){
+  if(applied){ const r = checkCoupon(applied.code, plan, months); if(!r.ok){ applied=null; $("#cmsg").className="cmsg bad"; $("#cmsg").textContent=r.msg; } }
+  payOptions();
+  const pr = planPrice(plan, months, applied?applied.coupon:null, mode);
+  const auto = pr.mode!=="full";
+  $("#sumPlan").textContent = plan.name + " · " + (T.BILLING[months].daily ? "Daily AutoPay" : T.BILLING[months].label);
+  $("#sumRows").innerHTML = `<div class="sum">
+    <div class="r"><span>${pr.daily?"Fee per market day":"Plan fee ("+T.BILLING[months].label+")"}</span><span>${inr(pr.full)}</span></div>
+    ${pr.periodSave?`<div class="r disc"><span>Period discount</span><span>− ${inr(pr.periodSave)}</span></div>`:""}
+    ${pr.couponOff?`<div class="r disc"><span>Coupon ${applied.code}</span><span>− ${inr(pr.couponOff)}</span></div>`:""}
+    <div class="r"><span>Taxable amount</span><span>${inr(pr.net)}</span></div>
+    <div class="r"><span>GST (18%)</span><span>${inr(pr.gst)}</span></div>
+    <div class="r tot"><span>${pr.mode==="inst"?"Total (all instalments)":pr.daily?"Per market day":"Total payable"}</span><span>${inr(pr.total)}</span></div>
+    ${pr.mode==="inst"?`<div class="r" style="font-weight:700;color:var(--navy);padding-top:10px"><span>Pay today</span><span>${inr(pr.payNow)}</span></div>
+      <div class="sched">${pr.schedule.map(x=>`<div><span>Instalment ${x.no} · ${x.inDays?dueDate(x.inDays):"Today"}</span><b>${inr(x.amount)}</b></div>`).join("")}</div>`:""}
+    ${pr.daily?`<div class="r" style="font-weight:700;color:var(--navy);padding-top:10px"><span>Pay today</span><span>${inr(pr.payNow)}</span></div><div class="hint" style="margin-top:4px">Then ${inr(pr.total)} on each market day until you cancel.</div>`:""}</div>`;
+  $("#planNote").textContent = "Suggested capital: "+plan.capital+" · Risk level: "+plan.risk+" · "+plan.calls;
+  $("#apBox").style.display = auto ? "block" : "none";
+  $("#k4w").style.display = auto ? "flex" : "none";
+  if(auto){
+    $("#apNote").textContent = pr.daily ? "You approve one AutoPay mandate (max "+inr(pr.total)+" per debit). It debits once per market day and you can cancel anytime." : "You approve the AutoPay mandate once, here in this checkout. The remaining "+(pr.schedule.length-1)+" instalments are debited automatically on the due dates.";
+    $("#k4t").innerHTML = pr.daily
+      ? "I authorise TFD to debit "+inr(pr.total)+" (incl. GST) on each market day through my chosen AutoPay mandate until I cancel. I understand calls pause if a debit fails. <span class='req'>*</span>"
+      : "I authorise TFD to auto-debit the remaining instalments ("+pr.schedule.slice(1).map(x=>inr(x.amount)).join(" + ")+") through my chosen AutoPay mandate on the due dates. I understand calls pause if a debit fails after a "+T.INSTALLMENTS.graceDays+"-day grace period. <span class='req'>*</span>";
+  }
+  $("#payBtn").textContent = auto ? "Set up AutoPay & pay "+inr(pr.payNow) : "Proceed to secure payment";
+  return pr;
+}
+$("#planSel").onchange = e=>{ plan=T.PLANS.find(p=>p.id===e.target.value); summary(); };
+$("#perSel").onchange  = e=>{ months=+e.target.value; if(months!==0 && mode==="daily") mode="full"; summary(); };
+$("#applyC").onclick = ()=>{
+  const r = checkCoupon($("#coupon").value, plan, months), m=$("#cmsg");
+  if(!r.ok){ applied=null; m.className="cmsg bad"; m.textContent=r.msg; }
+  else { applied=r; m.className="cmsg ok"; m.textContent="✓ "+r.coupon.label+" applied."; }
+  summary();
+};
+summary();
+
+/* validation */
+function setErr(k,msg){ const e=$(`[data-e="${k}"]`); if(e) e.textContent=msg||""; const f=$("#"+k); if(f) f.classList.toggle("bad",!!msg); }
+$("#form").addEventListener("submit", async ev=>{
+  ev.preventDefault();
+  const v = id => $("#"+id).value.trim();
+  const pan=v("pan").toUpperCase(); $("#pan").value=pan;
+  const checks = {
+    name: v("name").length>=3 ? "" : "Enter your full name.",
+    mobile: V.mobile(v("mobile")) ? "" : "Enter a valid 10-digit mobile number.",
+    email: V.email(v("email")) ? "" : "Enter a valid email.",
+    dob: V.age18(v("dob")) ? "" : "You must be 18 or older.",
+    pan: V.pan(pan) ? "" : "Enter a valid PAN (e.g. ABCDE1234F).",
+    pin: V.pin(v("pin")) ? "" : "Enter a valid 6-digit pin code.",
+    addr: v("addr").length>=6 ? "" : "Enter your address.",
+    city: v("city").length>=2 ? "" : "Enter your city.",
+    state: v("state") ? "" : "Select your state.",
+    exp: v("exp") ? "" : "Select your experience.",
+    capital: v("capital") ? "" : "Select capital range.",
+    broker: v("broker").length>=2 ? "" : "Enter your broker name.",
+  };
+  const risk = ($('input[name="risk"]:checked')||{}).value;
+  let bad = false, first=null;
+  Object.keys(checks).forEach(k=>{ setErr(k,checks[k]); if(checks[k]){ bad=true; first=first||$("#"+k); } });
+  $('[data-e="risk"]').textContent = risk ? "" : "Select your risk appetite."; if(!risk){ bad=true; first=first||$("#risk"); }
+  const prNow = planPrice(plan, months, applied?applied.coupon:null, mode);
+  const okC = $("#k0").checked && $("#k1").checked && $("#k2").checked && $("#k3").checked && (prNow.mode==="full" || $("#k4").checked);
+  $('[data-e="consent"]').textContent = okC ? "" : "Please tick all the declarations (including the AutoPay authorisation) to continue."; if(!okC){ bad=true; first=first||$("#k0"); }
+  if(bad){ first && first.scrollIntoView({behavior:"smooth",block:"center"}); return; }
+
+  const pr = prNow;
+  const orderId = rid("ORD-");
+  const order = { id:orderId, at:new Date().toISOString(), plan:plan.id, planName:plan.name, months, fee:pr.fee, payMode:pr.mode, autopay:(pr.mode!=="full"?$("#apMethod").value:null), collectedNet:pr.payNowNet, scheduledNet:pr.mode==="inst"?pr.net-pr.payNowNet:0,
+                  schedule:pr.schedule.map(x=>({no:x.no,due:new Date(Date.now()+x.inDays*864e5).toISOString(),amount:x.amount,net:x.net,status:x.no===1?"paid":"scheduled"})), couponCode:applied?applied.code:null, couponOff:pr.couponOff, net:pr.net, gst:pr.gst, total:pr.total,
+                  ref:($("#ref").value.trim().toUpperCase()||null), name:v("name"), city:v("city"), mobileLast4:v("mobile").slice(-4) };
+  /* DEMO: only non-sensitive fields are stored (in this browser) so the partner dashboard demo can show it. */
+  store.set("tfd_abandoned",store.get("tfd_abandoned",[]).filter(x=>x.mobile!==v("mobile"))); window.removeEventListener("pagehide",capture); clearTimeout(capT);
+  const orders = store.get("tfd_orders",[]); orders.push(order); store.set("tfd_orders",orders);
+  /* welcome message (carries the full disclosure + SEBI RA number) — queued once per new subscriber */
+  const dl = store.get("tfd_deliveries",[]); dl.push({id:rid("D-"),callId:"WELCOME",orderId:order.id,name:order.name,last4:order.mobileLast4,kind:"welcome",status:"queued",at:order.at,message:TFDApp.welcomeMessage(order)}); store.set("tfd_deliveries",dl);
+  const payload = { ...order, mobile:v("mobile"), email:v("email"), dob:v("dob"), pan, address:{line:v("addr"),city:v("city"),state:v("state"),pin:v("pin")},
+     profile:{experience:v("exp"),capital:v("capital"),risk,broker:v("broker")},
+     consent:{adult:true,whatsapp:true,riskMitcRefundPrivacy:true,researchOnly:true,at:new Date().toISOString()} };
+  console.log("DEMO payload — in live mode this goes to the backend, then to Cashfree:", payload);
+
+  $("#co").style.display="none"; $("#done").style.display="block"; window.scrollTo({top:0,behavior:"smooth"});
+  $("#doneTxt").textContent = "Thank you, "+v("name").split(" ")[0]+". Your order reference is "+orderId+".";
+  $("#doneBox").innerHTML = `<div><span>Plan</span><b>${plan.name}</b></div><div><span>Billing</span><b>${pr.daily?"Daily AutoPay":T.BILLING[months].label+(pr.mode==="inst"?" · 3 instalments":"")}</b></div>
+     <div><span>WhatsApp number</span><b>+91 ${v("mobile").slice(0,2)}XXXXXX${v("mobile").slice(-2)}</b></div><div><span>Paid today</span><b>${inr(pr.payNow)}</b></div>
+     ${pr.mode!=="full"?`<div><span>AutoPay</span><b>${$("#apMethod").value}</b></div>`:""}${pr.mode==="inst"?`<div><span>Next debit</span><b>${dueDate(pr.schedule[1].inDays)} · ${inr(pr.schedule[1].amount)}</b></div>`:""}`;
+  TFDArt.hydrate($("#done"));
+});
+$("#pan").addEventListener("input",e=>e.target.value=e.target.value.toUpperCase());
+})();
+</script>
+<script src="assets/js/fx.js"></script>
+</body>
+</html>

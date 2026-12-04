@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Research Portal | TFD Research Desk</title>
+<meta name="description" content="Internal research portal.">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="theme-color" content="#0A1B33"><meta name="author" content="The Financial Doctor">
+<link rel="icon" type="image/png" href="assets/img/favicon.png"><link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
+<meta name="robots" content="noindex,nofollow">
+<link rel="stylesheet" href="assets/css/site.css"><link rel="stylesheet" href="assets/css/portal.css">
+<link rel="stylesheet" href="assets/css/theme.css">
+</head>
+<body data-active="research">
+<div id="site-header"></div>
+
+<section id="login" style="background:var(--bg);padding:20px 0 60px">
+  <div class="stafflogin fcard">
+    <div class="eyebrow">Research portal</div><h3 style="font-size:24px">Analyst sign in</h3><div class="fsub">For the research analyst only.</div>
+    <form id="lf" novalidate>
+      <div class="fld"><label>Analyst ID</label><input type="text" id="lid" autocomplete="username"></div>
+      <div class="fld"><label>Password</label><input type="password" id="lpw" autocomplete="current-password"></div>
+      <div class="ferr" id="lerr" style="margin-bottom:8px"></div>
+      <button class="btn btn-primary btn-block" type="submit">Sign in</button>
+    </form>
+    <div class="demohint">Demo login → ID: <b>analyst</b> · Password: <b>Research@123</b><br>Live version: real login with 2-factor authentication.</div>
+  </div>
+</section>
+
+<div id="portal" class="portal" style="display:none">
+  <aside class="pside">
+    <h4>Research portal</h4><small id="who"></small>
+    <button data-t="board" class="on">Live board</button>
+    <button data-t="new">Publish a call</button>
+    <button data-t="open">Open calls &amp; updates <span class="cnt" id="acnt" style="display:none"></span></button>
+    <button data-t="hist">History &amp; log</button>
+    <button data-t="week">Weekly report</button>
+    <button id="out" style="margin-top:14px;color:#FCA5A5">Sign out</button>
+  </aside>
+  <main class="pmain">
+    <div id="alerts" class="alertbar"></div>
+
+    <!-- LIVE BOARD -->
+    <div class="ptab on" id="t-board">
+      <h2 class="serif">Live board</h2>
+      <div class="psub">Market levels and your open calls. Alerts appear above the moment a target or stop-loss is reached. <span id="feedtag"></span></div>
+      <div class="mboard" id="mb2"></div>
+      <div class="card"><h3>Open calls — live</h3><div class="tbl" id="liveCalls"></div></div>
+      <div class="two">
+        <div class="card"><h3>Alerts</h3><p class="hint" style="margin-bottom:10px">Alerts work while this page is open. In the live version the server watches prices all day and pushes the alert to your phone / WhatsApp even when the page is closed.</p>
+          <button class="btn btn-ghost sm" id="notifBtn">Enable desktop notifications</button> <span class="hint" id="notifSt"></span></div>
+        <div class="card" id="demoTools"><h3>Demo tools <span class="simtag">SIMULATOR</span></h3><p class="hint" style="margin-bottom:10px">Test the alert flow without waiting for the market.</p>
+          <div class="grid2"><div class="fld"><label>Open call</label><select id="dtCall"></select></div><div class="fld"><label>Move price to</label><select id="dtTo"><option value="t1">Target 1</option><option value="t2">Target 2</option><option value="sl">Stop-loss</option></select></div></div>
+          <button class="btn btn-dark sm" id="dtGo">Move price</button> <button class="btn btn-ghost sm" id="dtRel">Release price</button></div>
+      </div>
+    </div>
+
+    <!-- PUBLISH -->
+    <div class="ptab" id="t-new">
+      <h2 class="serif">Publish a call</h2><div class="psub">Just select and confirm — the WhatsApp message, disclaimer and levels are built automatically. Once published the call is locked.</div>
+      <div class="two">
+        <div class="card" id="bld">
+          <h4 class="blkh"><span class="stepno">1</span>Type of call</h4>
+          <div class="seg" id="segR">
+            <label><input type="radio" name="seg" value="options" checked><span>Index options</span></label>
+            <label><input type="radio" name="seg" value="intraday"><span>Intraday</span></label>
+            <label><input type="radio" name="seg" value="swing"><span>Swing</span></label>
+          </div>
+
+          <div class="blk"><h4><span class="stepno">2</span>Instrument</h4>
+            <div id="optBlock">
+              <div class="idxpick" id="idxPick"></div>
+              <div class="grid3">
+                <div class="fld"><label>Expiry</label><select id="expSel"></select></div>
+                <div class="fld"><label>Strike</label><select id="strikeSel"></select></div>
+                <div class="fld"><label>CE / PE</label><div class="seg" style="margin:0"><label><input type="radio" name="opt" value="CE" checked><span>CE (Call)</span></label><label><input type="radio" name="opt" value="PE"><span>PE (Put)</span></label></div></div>
+              </div>
+            </div>
+            <div id="stkBlock" style="display:none"><div class="fld"><label>Stock (type or choose)</label><input type="text" id="stk" list="stklist" placeholder="e.g. RELIANCE" autocomplete="off" style="text-transform:uppercase"><datalist id="stklist"></datalist></div></div>
+          </div>
+
+          <div class="blk"><h4><span class="stepno">3</span>Buy or sell</h4>
+            <div class="seg buy" id="sideR"><label><input type="radio" name="side" value="BUY" checked><span class="b">BUY</span></label><label><input type="radio" name="side" value="SELL"><span class="s">SELL</span></label></div>
+            <div class="hint" id="sideNote"></div>
+          </div>
+
+          <div class="blk"><h4><span class="stepno">4</span>Live price &amp; levels</h4>
+            <div class="ltp" id="ltpbox"><div><small id="ltpName">—</small><span class="px" id="ltpPx">—</span> <span id="ltpCh"></span></div><div class="sp"></div><div><span id="ltpTag"></span><br><button class="btn btn-saff sm" id="useLive" type="button" style="margin-top:6px">Use live price as entry</button></div></div>
+            <div class="chipbtns" id="presets"></div>
+            <div class="lvls">
+              <div class="fld"><label>Entry (₹)</label><input type="number" step="0.05" id="en"></div>
+              <div class="fld"><label>Stop-loss (₹)</label><input type="number" step="0.05" id="sl"></div>
+              <div class="fld"><label>Target 1 (₹)</label><input type="number" step="0.05" id="t1"></div>
+              <div class="fld"><label>Target 2 (optional)</label><input type="number" step="0.05" id="t2"></div>
+            </div>
+            <div class="rrline" id="rr"></div>
+          </div>
+
+          <div class="blk"><h4><span class="stepno">5</span>Validity &amp; reason</h4>
+            <div class="fld"><label>Valid till</label><select id="val"></select></div>
+            <label style="font-size:13px;font-weight:600;color:var(--navy)">Reason (tap to select, optional note below)</label>
+            <div class="chipbtns" id="why" style="margin-top:6px"></div>
+            <div class="fld"><input type="text" id="note" maxlength="120" placeholder="Extra note (optional)"></div>
+          </div>
+
+          <div id="chk"></div>
+          <label class="chk"><input type="checkbox" id="decl"><span>This is my own independent research view. I have disclosed any holding or conflict of interest as required, and I am not guaranteeing any return.</span></label>
+          <div class="ferr" id="perr" style="margin-bottom:8px"></div>
+          <button class="btn btn-primary" id="pub">Publish to WhatsApp</button>
+          <div class="hint" id="rcp" style="margin-top:8px"></div>
+        </div>
+        <div>
+          <div class="phone light"><div class="screen"><div class="wa-top"><div class="wa-av">TFD</div><div><b>TFD Research Desk</b><small>Preview</small></div></div><div class="chat" id="prev"></div></div></div>
+          <p class="hint" style="text-align:center;margin-top:10px">Exactly what subscribers receive. The SEBI RA number goes in the welcome message and weekly report, not on every call.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- OPEN CALLS -->
+    <div class="ptab" id="t-open"></div>
+    <!-- HISTORY -->
+    <div class="ptab" id="t-hist"></div>
+    <!-- WEEKLY -->
+    <div class="ptab" id="t-week">
+      <h2 class="serif">Weekly report</h2><div class="psub">Built automatically from the calls you published — every call is included, wins and losses. Add your next-week levels and send.</div>
+      <div class="two">
+        <div>
+          <div class="card"><div class="grid2"><div class="fld"><label>Period</label><select id="wkRange"><option value="week">This week (Mon – today)</option><option value="last">Last week (Mon – Fri)</option><option value="7">Last 7 days</option></select></div><div class="fld"><label>&nbsp;</label><span class="hint" id="wkPeriod"></span></div></div>
+            <div class="wkstats" id="wkStats"></div>
+            <div class="tbl" id="wkTable"></div>
+          </div>
+          <div class="card"><h3>Next week view (optional)</h3>
+            <div class="note info" style="margin-bottom:12px">Levels are your own view — fill only what you want to share. “Suggest” pre-fills from the current price; edit before sending.</div>
+            <div id="lvlGrid"></div>
+            <button class="btn btn-ghost sm" id="wkSuggest" type="button">Suggest levels from live price</button>
+            <div style="margin-top:14px"><label style="font-size:13px;font-weight:600;color:var(--navy)">Events to watch</label><div class="chipbtns" id="evChips" style="margin-top:6px"></div></div>
+            <div class="fld"><label>Note (optional)</label><textarea id="wkNote" rows="3" maxlength="280" placeholder="One or two lines"></textarea></div>
+          </div>
+        </div>
+        <div>
+          <div class="phone light"><div class="screen"><div class="wa-top"><div class="wa-av">TFD</div><div><b>TFD Research Desk</b><small>Weekly report</small></div></div><div class="chat" id="wkPrev" style="overflow:auto"></div></div></div>
+          <div id="wkl" style="margin-top:12px"></div><div class="ferr" id="wke"></div>
+          <button class="btn btn-primary btn-block" id="wkb">Send weekly report</button><div class="hint" id="wkr" style="margin-top:8px;text-align:center"></div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+<div class="mback" id="mb"><div class="modal" id="md"></div></div>
+
+<div id="site-footer"></div>
+<script src="assets/js/config.js"></script><script src="assets/js/art.js"></script><script src="assets/js/site.js"></script><script src="assets/js/market.js"></script><script src="assets/js/research-app.js"></script>
+<script src="assets/js/fx.js"></script>
+</body>
+</html>

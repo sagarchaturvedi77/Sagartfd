@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin Portal | TFD Research Desk</title>
+<meta name="description" content="Internal admin portal.">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="theme-color" content="#0A1B33"><meta name="author" content="The Financial Doctor">
+<link rel="icon" type="image/png" href="assets/img/favicon.png"><link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
+<meta name="robots" content="noindex,nofollow">
+<link rel="stylesheet" href="assets/css/site.css"><link rel="stylesheet" href="assets/css/portal.css">
+<link rel="stylesheet" href="assets/css/theme.css">
+</head>
+<body data-active="admin">
+<div id="site-header"></div>
+
+<!-- LOGIN -->
+<section id="login" style="background:var(--bg);padding:20px 0 60px">
+  <div class="stafflogin fcard">
+    <div class="eyebrow">Admin portal</div><h3 style="font-size:24px">Sign in</h3><div class="fsub">Only for TFD management.</div>
+    <form id="lf" novalidate>
+      <div class="fld"><label>Admin ID</label><input type="text" id="lid" autocomplete="username"></div>
+      <div class="fld"><label>Password</label><input type="password" id="lpw" autocomplete="current-password"></div>
+      <div class="ferr" id="lerr" style="margin-bottom:8px"></div>
+      <button class="btn btn-primary btn-block" type="submit">Sign in</button>
+    </form>
+    <div class="demohint">Demo login → ID: <b>admin</b> · Password: <b>Admin@123</b><br>Live version: real server-side login with strong password + 2-factor authentication, on a private URL.</div>
+  </div>
+</section>
+
+<!-- PORTAL -->
+<div id="portal" class="portal" style="display:none">
+  <aside class="pside">
+    <h4>Admin portal</h4><small id="who"></small>
+    <button data-t="ov" class="on">Overview</button>
+    <button data-t="subs">Subscribers</button>
+    <button data-t="auto">AutoPay &amp; collections</button>
+    <button data-t="part">Partners</button>
+    <button data-t="pay">Partner payouts</button>
+    <button data-t="con">Partner contests</button>
+    <button data-t="cpn">Coupons</button>
+    <button data-t="calls">Calls &amp; delivery</button>
+    <button data-t="set">Settings</button>
+    <button id="out" style="margin-top:14px;color:#FCA5A5">Sign out</button>
+  </aside>
+  <main class="pmain">
+    <div class="ptab on" id="t-ov"></div>
+    <div class="ptab" id="t-subs"></div>
+    <div class="ptab" id="t-auto"></div>
+    <div class="ptab" id="t-part"></div>
+    <div class="ptab" id="t-pay"></div>
+    <div class="ptab" id="t-con"></div>
+    <div class="ptab" id="t-cpn"></div>
+    <div class="ptab" id="t-calls"></div>
+    <div class="ptab" id="t-set"></div>
+  </main>
+</div>
+
+<div id="site-footer"></div>
+<script src="assets/js/config.js"></script><script src="assets/js/art.js"></script><script src="assets/js/site.js"></script>
+<script>
+(function(){
+const {T,$,$$,inr,store,sess,planPrice,staffGuard,staffLogin,isActiveOrder,callMessage,waFormat,rid,ordersOfPartner,teamOf,contestScore,contestState,leaderboard,CONTEST_METRICS,getContests} = TFDApp;
+const esc = s => String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const dt = x => new Date(x).toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"});
+const tm = x => new Date(x).toLocaleString("en-IN",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
+const get = {orders:()=>store.get("tfd_orders",[]), partners:()=>store.get("tfd_partners",[]), payouts:()=>store.get("tfd_payouts",[]), calls:()=>store.get("tfd_calls",[]), dels:()=>store.get("tfd_deliveries",[])};
+const coll = o => (o.collectedNet!=null?o.collectedNet:o.net);
+const billing = o => o.payMode==="daily" ? "Daily AutoPay" : T.BILLING[o.months].label + (o.payMode==="inst"?" · 3 instalments":"");
+const status = o => o.cancelled ? '<span class="badge bad">Cancelled</span>' : o.paused ? '<span class="badge warn">Paused (debit failed)</span>' : isActiveOrder(o) ? '<span class="badge">Active</span>' : '<span class="badge gray">Expired</span>';
+const partnerOf = code => get.partners().find(p=>p.code===code);
+const pByCode = code => get.partners().find(p=>p.code===code);
+const pOrders = code => { const p=pByCode(code); return p ? ordersOfPartner(p) : []; };
+const earned = code => pOrders(code).filter(o=>!o.cancelled).reduce((a,o)=>a+coll(o),0)*T.PARTNER_SHARE;
+const paidOut = code => get.payouts().filter(x=>x.code===code).reduce((a,x)=>a+x.amount,0);
+
+/* login */
+function enter(){ const s=staffGuard("admin"); if(!s) return; $("#login").style.display="none"; $("#portal").style.display="grid"; $("#who").textContent="Signed in as "+s.name; renderAll(); }
+$("#lf").addEventListener("submit",async e=>{ e.preventDefault(); if(await staffLogin("admin",$("#lid").value,$("#lpw").value)) enter(); else $("#lerr").textContent="Incorrect ID or password."; });
+$("#out").onclick=()=>{ sess.del("tfd_staff_admin"); location.reload(); };
+$$(".pside button[data-t]").forEach(b=>b.onclick=()=>{ $$(".pside button").forEach(x=>x.classList.toggle("on",x===b)); $$(".ptab").forEach(t=>t.classList.toggle("on",t.id==="t-"+b.dataset.t)); });
+
+function renderAll(){ ov(); subs(); auto(); part(); pay(); con(); cpn(); calls(); set(); }
+const head = (h,p) => `<h2 class="serif">${h}</h2><div class="psub">${p}</div>`;
+const empty = m => `<div class="hint" style="padding:14px">${m}</div>`;
+
+/* ---------- overview ---------- */
+function ov(){
+  const o=get.orders(), act=o.filter(isActiveOrder);
+  const rev=o.reduce((a,x)=>a+coll(x),0), sched=o.reduce((a,x)=>a+(x.scheduledNet||0),0);
+  const pend = get.partners().reduce((a,p)=>a+Math.max(0,earned(p.code)-paidOut(p.code)),0);
+  $("#t-ov").innerHTML = head("Overview","Business at a glance.")+`
+   <div class="kpis"><div class="dcard"><span>Orders</span><b>${o.length}</b></div><div class="dcard"><span>Active subscribers</span><b>${act.length}</b></div>
+   <div class="dcard"><span>Collected (ex-GST)</span><b>${inr(rev)}</b></div><div class="dcard"><span>Upcoming AutoPay (ex-GST)</span><b>${inr(sched)}</b></div>
+   <div class="dcard"><span>Partners</span><b>${get.partners().length}</b></div><div class="dcard"><span>Partner payout due</span><b>${inr(pend)}</b></div>
+   <div class="dcard"><span>Calls published</span><b>${get.calls().length}</b></div><div class="dcard"><span>Messages queued</span><b>${get.dels().length}</b></div></div>
+   <div class="card"><h3>Latest orders</h3><div class="tbl">${o.length?`<table><thead><tr><th>Date</th><th>Order</th><th>Client</th><th>Plan</th><th>Billing</th><th>Collected</th><th>Status</th></tr></thead><tbody>${o.slice(-8).reverse().map(x=>`<tr><td>${dt(x.at)}</td><td class="mono">${x.id}</td><td>${esc(x.name)}</td><td>${x.planName}</td><td>${billing(x)}</td><td>${inr(coll(x))}</td><td>${status(x)}</td></tr>`).join("")}</tbody></table>`:empty("No orders yet. Complete a demo checkout on the website to see data here.")}</div></div>`;
+}
+
+/* ---------- subscribers ---------- */
+function subs(){
+  const o=get.orders();
+  $("#t-subs").innerHTML = head("Subscribers","Everyone who bought a plan. Contact numbers are masked.")+`<div class="card tbl">${o.length?`<table><thead><tr><th>Date</th><th>Order</th><th>Client</th><th>Plan</th><th>Billing</th><th>Partner</th><th>Status</th><th></th></tr></thead><tbody>${o.slice().reverse().map(x=>`<tr><td>${dt(x.at)}</td><td class="mono">${x.id}</td><td>${esc(x.name)}<div class="hint">${esc(x.city)} · …${x.mobileLast4}</div></td><td>${x.planName}</td><td>${billing(x)}${x.couponCode?`<div class="hint">Coupon ${x.couponCode}</div>`:""}</td><td>${x.ref?esc(x.ref):"—"}</td><td>${status(x)}</td>
+      <td><div class="row-actions"><button class="btn btn-ghost sm" data-a="${x.cancelled?"react":"cancel"}" data-id="${x.id}">${x.cancelled?"Reactivate":"Cancel"}</button></div></td></tr>`).join("")}</tbody></table>`:empty("No subscribers yet.")}</div>`;
+}
+function mutateOrder(id,fn){ const o=get.orders(); const x=o.find(y=>y.id===id); if(x){ fn(x); store.set("tfd_orders",o); renderAll(); } }
+document.addEventListener("click",e=>{
+  const b=e.target.closest("button[data-a]"); if(!b) return; const a=b.dataset.a, id=b.dataset.id;
+  if(a==="cancel") mutateOrder(id,x=>{ x.cancelled=true; });
+  if(a==="react")  mutateOrder(id,x=>{ x.cancelled=false; });
+  if(a==="collect") mutateOrder(id,x=>{ const s=x.schedule.find(i=>i.no===+b.dataset.no); if(s&&s.status!=="paid"){ s.status="paid"; x.collectedNet=coll(x)+s.net; x.scheduledNet=Math.max(0,(x.scheduledNet||0)-s.net); x.paused=false; } });
+  if(a==="fail")   mutateOrder(id,x=>{ const s=x.schedule.find(i=>i.no===+b.dataset.no); if(s){ s.status="failed"; x.paused=true; } });
+  if(a==="pstat")  { const p=get.partners(); const x=p.find(y=>y.id===id); if(x){ x.status = x.status==="active"?"suspended":"active"; store.set("tfd_partners",p); renderAll(); } }
+  if(a==="ctog")   { const c=store.get("tfd_coupons",{}); const cur=T.COUPONS[id]; c[id]={...cur,disabled:!cur.disabled}; store.set("tfd_coupons",c); Object.assign(T.COUPONS,c); renderAll(); }
+  if(a==="view")   { const c=get.calls().find(y=>y.id===id); $("#cv").innerHTML = c?`<div class="two"><div><h3>${esc(c.symbol)} · ${c.segment}</h3><p class="hint">Published ${tm(c.at)} by ${esc(c.by)} · locked (cannot be edited)</p><div class="phone light" style="margin:10px auto 0"><div class="screen" style="height:auto;min-height:260px"><div class="wa-top"><div class="wa-av">TFD</div><div><b>TFD Research Desk</b><small>Business account</small></div></div><div class="chat"><div class="msg">${waFormat(c.message)}</div>${c.updates.map(u=>`<div class="msg upd">${waFormat(u.message)}</div>`).join("")}</div></div></div></div>
+     <div><h3>Delivery log (demo queue)</h3><div class="tbl"><table><thead><tr><th>Client</th><th>Type</th><th>Status</th></tr></thead><tbody>${get.dels().filter(d=>d.callId===c.id).map(d=>`<tr><td>${esc(d.name)} …${d.last4}</td><td>${d.kind}</td><td><span class="badge gray">queued</span></td></tr>`).join("")||"<tr><td colspan=3>No recipients</td></tr>"}</tbody></table></div></div></div>`:""; $("#cv").scrollIntoView({behavior:"smooth"}); }
+});
+
+/* ---------- autopay ---------- */
+function auto(){
+  const o=get.orders(); const inst=o.filter(x=>x.payMode==="inst"), daily=o.filter(x=>x.payMode==="daily");
+  const rows=[]; inst.forEach(x=>x.schedule.filter(s=>s.status!=="paid").forEach(s=>rows.push({x,s})));
+  rows.sort((a,b)=>new Date(a.s.due)-new Date(b.s.due));
+  $("#t-auto").innerHTML = head("AutoPay & collections","Upcoming instalment debits and daily AutoPay. In live mode the payment gateway runs these automatically and reports back here.")+`
+   <div class="card"><h3>Upcoming instalment debits</h3><div class="tbl">${rows.length?`<table><thead><tr><th>Due</th><th>Client</th><th>Order</th><th>Instalment</th><th>Amount (incl. GST)</th><th>Status</th><th>Demo actions</th></tr></thead><tbody>${rows.map(({x,s})=>`<tr><td>${dt(s.due)}</td><td>${esc(x.name)}</td><td class="mono">${x.id}</td><td>${s.no} of ${x.schedule.length}</td><td>${inr(s.amount)}</td><td>${s.status==="failed"?'<span class="badge bad">Failed</span>':'<span class="badge warn">Scheduled</span>'}</td>
+     <td><div class="row-actions"><button class="btn btn-primary sm" data-a="collect" data-id="${x.id}" data-no="${s.no}">Mark collected</button><button class="btn btn-ghost sm" data-a="fail" data-id="${x.id}" data-no="${s.no}">Mark failed</button></div></td></tr>`).join("")}</tbody></table>`:empty("No pending instalments.")}</div>
+     <div class="hint" style="margin-top:8px">A failed debit pauses calls for that client (after the ${T.INSTALLMENTS.graceDays}-day grace in live mode). Marking it collected resumes service.</div></div>
+   <div class="card"><h3>Daily AutoPay subscribers</h3><div class="row-actions" style="margin-bottom:12px"><button class="btn btn-dark sm" id="runDaily">Run today's daily debits (demo)</button></div><div class="tbl">${daily.length?`<table><thead><tr><th>Client</th><th>Plan</th><th>Per day (ex-GST)</th><th>Days debited</th><th>Collected (ex-GST)</th><th>Status</th></tr></thead><tbody>${daily.map(x=>`<tr><td>${esc(x.name)}</td><td>${x.planName}</td><td>${inr(x.net)}</td><td>${x.dailyDebits||1}</td><td>${inr(coll(x))}</td><td>${status(x)}</td></tr>`).join("")}</tbody></table>`:empty("No daily AutoPay subscribers.")}</div></div>`;
+  const b=$("#runDaily"); if(b) b.onclick=()=>{ const all=get.orders(); all.filter(x=>x.payMode==="daily"&&isActiveOrder(x)).forEach(x=>{ x.dailyDebits=(x.dailyDebits||1)+1; x.collectedNet=coll(x)+x.net; }); store.set("tfd_orders",all); renderAll(); };
+}
+
+/* ---------- partners ---------- */
+function part(){
+  const ps=get.partners();
+  $("#t-part").innerHTML = head("Partners","Registered partners with masked KYC. Suspend to stop new tracking and payouts.")+`<div class="card tbl">${ps.length?`<table><thead><tr><th>ID / Code</th><th>Name</th><th>Contact</th><th>KYC (masked)</th><th>Bank</th><th>Clients</th><th>Commission</th><th>Status</th><th></th></tr></thead><tbody>${ps.map(p=>{ const n=pOrders(p.code).length, tmN=teamOf(p).length; return `<tr><td class="mono">${p.id}<br>${p.code}</td><td>${esc(p.name)}<div class="hint">${esc(p.city)}, ${esc(p.state)}</div></td><td>+91 ${p.mobile}<div class="hint">${esc(p.email)}</div></td><td>PAN ${p.panMasked}<div class="hint">Aadhaar …${p.aadhaarLast4}</div></td><td>${esc(p.bank.name)}<div class="hint">${p.bank.acctMasked} · ${p.bank.ifsc}</div></td><td>${n}${tmN?`<div class="hint">team of ${tmN}</div>`:""}</td><td>${inr(earned(p.code))}</td><td>${p.status==="active"?'<span class="badge">Active</span>':'<span class="badge bad">Suspended</span>'}</td><td><button class="btn btn-ghost sm" data-a="pstat" data-id="${p.id}">${p.status==="active"?"Suspend":"Activate"}</button></td></tr>`;}).join("")}</tbody></table>`:empty("No partners yet.")}</div>`;
+}
+
+/* ---------- payouts ---------- */
+function pay(){
+  const ps=get.partners(), hist=get.payouts();
+  $("#t-pay").innerHTML = head("Partner payouts","Commission = "+(T.PARTNER_SHARE*100)+"% of collected net fee (ex-GST). Record each monthly bank transfer here. Deduct TDS as applicable.")+`
+  <div class="card"><h3>Commission due</h3><div class="tbl">${ps.length?`<table><thead><tr><th>Partner</th><th>Earned</th><th>Paid</th><th>Due</th></tr></thead><tbody>${ps.map(p=>`<tr><td>${esc(p.name)} <span class="mono">${p.code}</span></td><td>${inr(earned(p.code))}</td><td>${inr(paidOut(p.code))}</td><td><b>${inr(Math.max(0,earned(p.code)-paidOut(p.code)))}</b></td></tr>`).join("")}</tbody></table>`:empty("No partners yet.")}</div></div>
+  <div class="card"><h3>Record a payout</h3><div class="grid3"><div class="fld"><label>Partner</label><select id="pp">${ps.map(p=>`<option value="${p.code}">${esc(p.name)} (${p.code})</option>`).join("")}</select></div><div class="fld"><label>Amount (₹)</label><input type="number" id="pa" min="1"></div><div class="fld"><label>Bank UTR / reference</label><input type="text" id="pu"></div></div><div class="ferr" id="pe"></div><button class="btn btn-primary sm" id="pbtn">Record payout</button></div>
+  <div class="card"><h3>Payout history</h3><div class="tbl">${hist.length?`<table><thead><tr><th>Date</th><th>Partner</th><th>Amount</th><th>UTR</th></tr></thead><tbody>${hist.slice().reverse().map(x=>`<tr><td>${dt(x.at)}</td><td class="mono">${x.code}</td><td>${inr(x.amount)}</td><td class="mono">${esc(x.utr)}</td></tr>`).join("")}</tbody></table>`:empty("No payouts recorded.")}</div></div>`;
+  const pb=$("#pbtn"); if(pb) pb.onclick=()=>{ const code=$("#pp").value, amt=+$("#pa").value, utr=$("#pu").value.trim();
+    if(!code||!(amt>0)){ $("#pe").textContent="Choose a partner and enter an amount."; return; } if(utr.length<6){ $("#pe").textContent="Enter the bank UTR / reference."; return; }
+    const due=earned(code)-paidOut(code); if(amt>due+0.5){ $("#pe").textContent="Amount is more than the commission due ("+inr(due)+")."; return; }
+    const h=get.payouts(); h.push({code,amount:amt,utr,at:new Date().toISOString()}); store.set("tfd_payouts",h); renderAll(); };
+}
+
+/* ---------- coupons ---------- */
+function cpn(){
+  const list=Object.entries(T.COUPONS);
+  $("#t-cpn").innerHTML = head("Coupons","Discounts apply to the plan fee before GST. Not valid on daily plans.")+`
+  <div class="card"><h3>All coupons</h3><div class="tbl"><table><thead><tr><th>Code</th><th>Discount</th><th>Description</th><th>Status</th><th></th></tr></thead><tbody>${list.map(([k,c])=>`<tr><td class="mono"><b>${k}</b></td><td>${c.type==="pct"?c.value+"%":inr(c.value)}${c.minFee?` <span class="hint">(min fee ${inr(c.minFee)})</span>`:""}</td><td>${esc(c.label)}</td><td>${c.disabled?'<span class="badge gray">Disabled</span>':'<span class="badge">Active</span>'}</td><td><button class="btn btn-ghost sm" data-a="ctog" data-id="${k}">${c.disabled?"Enable":"Disable"}</button></td></tr>`).join("")}</tbody></table></div></div>
+  <div class="card"><h3>Create a coupon</h3><div class="grid3"><div class="fld"><label>Code</label><input type="text" id="cc" maxlength="16" style="text-transform:uppercase"></div><div class="fld"><label>Type</label><select id="ct"><option value="pct">Percent off</option><option value="flat">Flat ₹ off</option></select></div><div class="fld"><label>Value</label><input type="number" id="cv2" min="1"></div></div>
+  <div class="grid2"><div class="fld"><label>Description shown to client</label><input type="text" id="cl" placeholder="e.g. Festival offer — 15% off"></div><div class="fld"><label>Minimum fee (optional)</label><input type="number" id="cm" min="0"></div></div><div class="ferr" id="ce"></div><button class="btn btn-primary sm" id="cadd">Create coupon</button>
+  <div class="hint" style="margin-top:8px">Demo: stored in this browser. Live: validated and limited (expiry, usage count) on the server.</div></div>`;
+  $("#cadd").onclick=()=>{ const code=$("#cc").value.trim().toUpperCase(), t=$("#ct").value, v=+$("#cv2").value, l=$("#cl").value.trim(), m=+$("#cm").value||0;
+    if(!/^[A-Z0-9]{4,16}$/.test(code)){ $("#ce").textContent="Code: 4–16 letters/numbers."; return; } if(T.COUPONS[code]){ $("#ce").textContent="This code already exists."; return; }
+    if(!(v>0) || (t==="pct"&&v>50)){ $("#ce").textContent="Enter a valid value (percent max 50)."; return; } if(l.length<4){ $("#ce").textContent="Add a short description."; return; }
+    const c=store.get("tfd_coupons",{}); c[code]={type:t,value:v,label:l,...(m?{minFee:m}:{})}; store.set("tfd_coupons",c); Object.assign(T.COUPONS,c); renderAll(); };
+}
+
+/* ---------- calls ---------- */
+function calls(){
+  const cs=get.calls();
+  $("#t-calls").innerHTML = head("Calls & delivery","Every call published by the research desk. Calls are locked after publishing — only updates can be added.")+`<div class="card tbl">${cs.length?`<table><thead><tr><th>Published</th><th>Segment</th><th>Call</th><th>Levels</th><th>Status</th><th>Recipients</th><th></th></tr></thead><tbody>${cs.slice().reverse().map(c=>`<tr><td>${tm(c.at)}</td><td>${c.segment}</td><td>${c.side} ${esc(c.symbol)}</td><td class="mono">E ${c.entry}${c.entry2?"–"+c.entry2:""} · T ${c.t1}${c.t2?"/"+c.t2:""} · SL ${c.sl}</td><td>${esc(c.outcome||"Open")}</td><td>${get.dels().filter(d=>d.callId===c.id&&d.kind==="call").length}</td><td><button class="btn btn-ghost sm" data-a="view" data-id="${c.id}">View</button></td></tr>`).join("")}</tbody></table>`:empty("No calls published yet. Use the Research portal (research.html).")}</div><div id="cv" class="card" style="display:${cs.length?"block":"none"}"><div class="hint">Select “View” on a call to see the message and delivery log.</div></div>`+weeklyHTML();
+}
+
+function weeklyHTML(){
+  const w=store.get("tfd_weekly",[]);
+  return `<div class="card"><h3>Weekly reports sent</h3>${w.length?w.slice().reverse().map(x=>`<details style="margin-bottom:8px"><summary><b>${tm(x.at)}</b> · ${x.recipients} subscriber(s)</summary><div class="phone light" style="margin:10px auto 0"><div class="screen" style="height:auto;min-height:260px"><div class="wa-top"><div class="wa-av">TFD</div><div><b>TFD Research Desk</b><small>Weekly report</small></div></div><div class="chat"><div class="msg">${waFormat(x.message)}</div></div></div></div></details>`).join(""):empty("No weekly report sent yet.")}</div>`;
+}
+
+/* ---------- contests ---------- */
+const mstate = c => { const s=contestState(c); return c.status==="draft" ? '<span class="badge gray">Draft</span>' : ({live:'<span class="badge">Live</span>',upcoming:'<span class="badge warn">Upcoming</span>',closed:'<span class="badge warn">Time over — declare winners</span>',ended:'<span class="badge gray">Declared</span>',cancelled:'<span class="badge bad">Cancelled</span>'})[s]; };
+const fmtM = (c,v) => c.metric==="sales" ? inr(v) : v;
+const DEF_TERMS = "Only paid, non-refunded subscriptions bought through the partner's own and team links during the contest period count. Mis-selling, misleading claims or breach of partner rules leads to disqualification. TFD's decision is final. Rewards are subject to applicable taxes (TDS).";
+let CVIEW = null;
+function con(){
+  const cs = getContests();
+  const rows = cs.slice().reverse().map(c=>{ const lb=leaderboard(c); return `<tr><td><b>${esc(c.name)}</b><div class="hint">${esc(CONTEST_METRICS[c.metric])}</div></td><td>${dt(c.start)} – ${dt(c.end)}</td><td>${mstate(c)}</td><td>${lb.length}</td><td>${(c.tiers||[]).map(t=>fmtM(c,t.target)+" → "+esc(t.reward)).join("<br>")||"—"}</td>
+    <td><div class="row-actions"><button class="btn btn-ghost sm" data-a="cview" data-id="${c.id}">Leaderboard</button>${c.status==="draft"?`<button class="btn btn-primary sm" data-a="cpub" data-id="${c.id}">Publish</button>`:""}${!c.declared&&!c.cancelled&&c.status!=="draft"?`<button class="btn btn-dark sm" data-a="cdecl" data-id="${c.id}">Declare winners</button><button class="btn btn-ghost sm" data-a="ccan" data-id="${c.id}">Cancel</button>`:""}</div></td></tr>`; }).join("");
+  const sel = cs.find(c=>c.id===CVIEW);
+  const lbHTML = sel ? (()=>{ const lb=leaderboard(sel), tiers=(sel.tiers||[]).slice().sort((a,b)=>a.target-b.target); return `<div class="card"><h3>${esc(sel.name)} — leaderboard</h3>${lb.length?`<div class="tbl"><table><thead><tr><th>Rank</th><th>Partner</th><th>Code</th><th>Score</th><th>Tier reached</th></tr></thead><tbody>${lb.map((x,i)=>{ const t=tiers.filter(t=>x.score>=t.target).pop(); return `<tr><td>${i+1}</td><td>${esc(x.p.name)}</td><td class="mono">${x.p.code}</td><td>${fmtM(sel,x.score)}</td><td>${t?esc(t.reward):"—"}</td></tr>`; }).join("")}</tbody></table></div>`:empty("No qualifying sales yet.")}
+    ${sel.declared?`<h3 style="margin-top:16px">Winners</h3><div class="tbl"><table><thead><tr><th>Partner</th><th>Won for</th><th>Reward</th><th>Status</th></tr></thead><tbody>${(sel.winners||[]).map((w,i)=>`<tr><td>${esc(w.name)} <span class="mono">${w.code}</span></td><td>${w.kind==="rank"?"Rank #"+w.rank:"Target "+fmtM(sel,w.target)}</td><td>${esc(w.reward)}</td><td>${w.paid?'<span class="badge">Paid</span>':`<button class="btn btn-primary sm" data-a="cpaid" data-id="${sel.id}" data-no="${i}">Mark reward paid</button>`}</td></tr>`).join("")||"<tr><td colspan=4>No winners</td></tr>"}</tbody></table></div>`:""}</div>`; })() : "";
+  $("#t-con").innerHTML = head("Partner contests","Run sales challenges for your partners. Scores are calculated automatically from orders (partner + team links). Partners see live progress and the leaderboard in their portal.")+`
+  <div class="card"><h3>Create a contest</h3><form id="cf" novalidate>
+   <div class="grid2"><div class="fld"><label>Contest name</label><input type="text" id="cn" maxlength="60" placeholder="e.g. Diwali Dhamaka — bring 10 clients"></div><div class="fld"><label>What counts</label><select id="cm">${Object.entries(CONTEST_METRICS).map(([k,v])=>`<option value="${k}">${v}</option>`).join("")}</select></div></div>
+   <div class="fld"><label>Description shown to partners</label><input type="text" id="cd" maxlength="160" placeholder="e.g. Bring 10 new clients this month and win a ₹10,000 bonus."></div>
+   <div class="grid2"><div class="fld"><label>Start date</label><input type="date" id="cs0"></div><div class="fld"><label>End date</label><input type="date" id="ce0"></div></div>
+   <div class="grid2"><div><label style="font-size:13px;font-weight:600;color:var(--navy)">Target rewards — everyone who reaches the target wins</label>
+     ${[1,2,3].map(i=>`<div class="tierrow"><input type="number" min="1" placeholder="Target ${i}" data-tt="${i}"><input type="text" maxlength="60" placeholder="Reward ${i} e.g. ₹5,000 bonus" data-tr="${i}"><span></span></div>`).join("")}</div>
+    <div><label style="font-size:13px;font-weight:600;color:var(--navy)">Rank prizes — top performers</label>
+     ${[1,2,3].map(i=>`<div class="tierrow" style="grid-template-columns:70px 1fr"><b>Rank #${i}</b><input type="text" maxlength="60" placeholder="Prize e.g. iPad / ₹25,000" data-rp="${i}"></div>`).join("")}</div></div>
+   <div class="fld" style="margin-top:8px"><label>Terms</label><textarea id="ct0" rows="3" maxlength="400">${DEF_TERMS}</textarea></div>
+   <label class="chk"><input type="checkbox" id="cdraft"><span>Save as draft (not visible to partners yet)</span></label>
+   <div class="ferr" id="cfe" style="margin-bottom:8px"></div><button class="btn btn-primary sm" type="submit">Create contest</button></form></div>
+  <div class="card"><h3>All contests</h3><div class="tbl">${cs.length?`<table><thead><tr><th>Contest</th><th>Period</th><th>Status</th><th>Participants</th><th>Target rewards</th><th></th></tr></thead><tbody>${rows}</tbody></table>`:empty("No contests yet. Create your first one above.")}</div></div>${lbHTML}`;
+  const f=$("#cf"); if(f) f.addEventListener("submit",e=>{
+    e.preventDefault(); const err=$("#cfe"), name=$("#cn").value.trim(), s0=$("#cs0").value, e0=$("#ce0").value;
+    const tiers=[1,2,3].map(i=>({target:+$('[data-tt="'+i+'"]').value, reward:$('[data-tr="'+i+'"]').value.trim()})).filter(t=>t.target>0||t.reward);
+    const prizes=[1,2,3].map(i=>({rank:i,reward:$('[data-rp="'+i+'"]').value.trim()})).filter(r=>r.reward);
+    if(name.length<4) return err.textContent="Enter a contest name."; if(!s0||!e0||e0<s0) return err.textContent="Choose a valid start and end date.";
+    if(tiers.some(t=>!(t.target>0)||t.reward.length<2)) return err.textContent="Each target needs a number and a reward.";
+    if(!tiers.length && !prizes.length) return err.textContent="Add at least one target reward or rank prize.";
+    const c=getContests(); c.push({id:rid("CON-"),name,desc:$("#cd").value.trim(),metric:$("#cm").value,start:s0,end:e0,tiers,rankPrizes:prizes,terms:$("#ct0").value.trim(),status:$("#cdraft").checked?"draft":"published",createdAt:new Date().toISOString(),winners:[],declared:false});
+    store.set("tfd_contests",c); renderAll(); });
+}
+function declare(c){
+  const lb=leaderboard(c), W=[], tiers=(c.tiers||[]).slice().sort((a,b)=>a.target-b.target);
+  lb.forEach(x=>{ const t=tiers.filter(t=>x.score>=t.target).pop(); if(t) W.push({code:x.p.code,name:x.p.name,kind:"tier",target:t.target,reward:t.reward,score:x.score,paid:false}); });
+  (c.rankPrizes||[]).forEach(r=>{ const x=lb[r.rank-1]; if(x) W.push({code:x.p.code,name:x.p.name,kind:"rank",rank:r.rank,reward:r.reward,score:x.score,paid:false}); });
+  c.winners=W; c.declared=true; c.declaredAt=new Date().toISOString();
+}
+document.addEventListener("click",e=>{
+  const b=e.target.closest("button[data-a]"); if(!b) return; const a=b.dataset.a, id=b.dataset.id, cs=getContests(), c=cs.find(x=>x.id===id);
+  if(a==="cview"){ CVIEW=id; renderAll(); setTimeout(()=>$("#t-con").lastElementChild.scrollIntoView({behavior:"smooth"}),50); }
+  if(a==="cpub"&&c){ c.status="published"; store.set("tfd_contests",cs); renderAll(); }
+  if(a==="ccan"&&c&&confirm("Cancel this contest? Partners will no longer see it.")){ c.cancelled=true; store.set("tfd_contests",cs); renderAll(); }
+  if(a==="cdecl"&&c&&confirm("Declare winners now? This locks the results and ends the contest.")){ declare(c); store.set("tfd_contests",cs); CVIEW=id; renderAll(); }
+  if(a==="cpaid"&&c){ c.winners[+b.dataset.no].paid=true; store.set("tfd_contests",cs); renderAll(); }
+});
+
+/* ---------- settings ---------- */
+function set(){
+  $("#t-set").innerHTML = head("Settings","Configuration and demo tools.")+`
+  <div class="card"><h3>Current configuration</h3><div class="review" style="grid-template-columns:1fr 1fr"><div><span>Mode</span>${T.DEMO_MODE?"DEMO (no real payments / messages)":"LIVE"}</div><div><span>SEBI RA registration</span>${esc(T.RA_REG_NO)}</div><div><span>Partner share</span>${T.PARTNER_SHARE*100}%</div><div><span>GST</span>${T.GST*100}%</div><div><span>Instalments</span>${T.INSTALLMENTS.count} (min ${T.INSTALLMENTS.minMonths} months)</div><div><span>Failed-debit grace</span>${T.INSTALLMENTS.graceDays} days</div></div>
+  <div class="hint" style="margin-top:10px">Prices, packages, discounts and logo are edited in <span class="mono">assets/js/config.js</span>.</div></div>
+  <div class="card"><h3>Go-live checklist</h3><ul class="checks" style="margin:0"><li>SEBI RA registration number added</li><li>Backend + database (MongoDB) with encrypted document storage</li><li>Cashfree Payments + Subscriptions (AutoPay mandates) integrated</li><li>WhatsApp Business API with approved message templates</li><li>Real admin / analyst logins with 2-factor authentication</li><li>Legal pages and partner agreement finalised by a SEBI-qualified lawyer</li></ul></div>
+  <div class="card"><h3>Demo data</h3><p class="hint" style="margin-bottom:10px">Clears orders, partners, calls, payouts and coupons stored in this browser.</p><button class="btn btn-ghost sm" id="reset" style="color:var(--red)">Reset all demo data</button></div>`;
+  $("#reset").onclick=()=>{ if(confirm("Delete all demo data in this browser?")){ ["tfd_orders","tfd_partners","tfd_payouts","tfd_calls","tfd_deliveries","tfd_coupons","tfd_ref","tfd_team","tfd_leads","tfd_abandoned","tfd_contests","tfd_alerts","tfd_weekly","tfd_partner_session"].forEach(k=>localStorage.removeItem(k)); location.reload(); } };
+}
+
+enter();
+})();
+</script>
+<script src="assets/js/fx.js"></script>
+</body>
+</html>
