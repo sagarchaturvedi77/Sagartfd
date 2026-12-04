@@ -238,7 +238,7 @@ function renderChrome(){
         </div>
         <div><h4>Explore</h4><a href="index.html#plans">Plans &amp; pricing</a><a href="index.html#how">How it works</a><a href="index.html#messages">Sample messages</a><a href="index.html#track">Track record</a><a href="${T.BRAND.site}">Main website</a></div>
         <div><h4>Partners</h4><a href="partner.html">Partner program</a><a href="partner-join.html">Become a partner</a></div>
-        <div><h4>Investor information</h4><a href="legal.html#risk">Risk disclosure</a><a href="legal.html#mitc">MITC</a><a href="legal.html#refund">Refund policy</a><a href="legal.html#privacy">Privacy policy</a><a href="legal.html#grievance">Grievance &amp; SEBI SCORES</a></div>
+        <div><h4>Investor information</h4><a href="legal.html#risk">Risk disclosure</a><a href="legal.html#mitc">MITC</a><a href="legal.html#privacy">Privacy policy</a><a href="legal.html#grievance">Grievance &amp; SEBI SCORES</a><a href="legal.html#refund">Refund policy</a></div>
       </div>
       <div class="disc">
         <p><b>Disclaimer:</b> Registration granted by SEBI and certification from NISM in no way guarantee performance of the intermediary or provide any assurance of returns to investors.</p>
