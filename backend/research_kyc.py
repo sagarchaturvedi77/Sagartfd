@@ -12,6 +12,7 @@ the order is flagged "unchecked" for manual review. Only the PAN format and age 
 import logging
 import os
 import re
+import secrets
 from datetime import date
 from typing import Optional
 
@@ -69,7 +70,10 @@ async def vet_client(body: KycFields, name: str) -> dict:
         raise HTTPException(422, "You must be 18 or older, and the date of birth must be valid.")
     out = {"pan_masked": mask_pan(pan), "pan_enc": _enc(pan), "dob": body.dob, "address": body.address, "pin": body.pin,
            "profile": {"experience": body.experience, "capital": body.capital, "risk": body.risk, "broker": body.broker}}
-    return {**out, **await kra_check(pan)}
+    kra = await kra_check(pan)
+    if kra["kra_status"] in ("not_found", "on_hold", "rejected"):
+        kra["kyc_token"] = secrets.token_urlsafe(16)        # lets the client open the KYC-completion page from the mail
+    return {**out, **kra}
 
 
 def kra_configured() -> bool:

@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Complete your KYC | TFD Research Desk</title>
+<meta name="description" content="Complete your KYC for the TFD Research Desk.">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#0A1B33"><meta name="author" content="The Financial Doctor">
+<link rel="icon" type="image/png" href="assets/img/favicon.png"><link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
+<link rel="stylesheet" href="assets/css/site.css">
+<link rel="stylesheet" href="assets/css/theme.css">
+</head>
+<body data-active="">
+<div id="site-header"></div>
+<div class="pagehead"><div class="wrap"><h1 class="serif">Complete your KYC</h1><p>SEBI requires a completed KYC before research delivery. It takes about two minutes and your documents are stored encrypted.</p></div></div>
+<section style="padding:36px 0 80px;background:var(--bg)"><div class="wrap" style="max-width:640px">
+  <div class="fcard" id="msg" style="display:none"></div>
+  <form class="fcard" id="kf" style="display:none" novalidate>
+    <div class="eyebrow">Your details</div>
+    <p style="color:var(--muted)" id="who"></p>
+    <div class="fld"><label>PAN card (JPG, PNG or PDF, up to 1.5 MB) <span class="req">*</span></label><input type="file" id="pan" accept=".jpg,.jpeg,.png,.pdf"></div>
+    <div class="fld"><label>Aadhaar / ID proof (front and back in one file) <span class="req">*</span></label><input type="file" id="idd" accept=".jpg,.jpeg,.png,.pdf"></div>
+    <div class="fld"><label>Address proof, if different from the ID proof</label><input type="file" id="adr" accept=".jpg,.jpeg,.png,.pdf"></div>
+    <div class="fld"><label>Type your full name to sign <span class="req">*</span></label><input type="text" id="sig" autocomplete="name"></div>
+    <label class="chk"><input type="checkbox" id="cons"><span>I confirm that these documents are mine and genuine, and I authorise TFD to verify my KYC and file it with a KYC Registration Agency (KRA). <span class="req">*</span></span></label>
+    <div class="ferr" id="err" style="margin:8px 0"></div>
+    <button class="btn btn-primary" id="go" type="submit">Submit KYC</button>
+  </form>
+</div></section>
+<div id="site-footer"></div>
+<script src="assets/js/config.js"></script><script src="assets/js/art.js"></script><script src="assets/js/site.js"></script>
+<script>
+(function(){
+const T=window.TFD, $=s=>document.querySelector(s), q=new URLSearchParams(location.search), ref=q.get("ref")||"", t=q.get("t")||"";
+const box=$("#msg"); const show=(h)=>{ box.style.display=""; box.innerHTML=h; $("#kf").style.display="none"; };
+if(!/^RESS?-[A-Za-z0-9-]+$/.test(ref) || !t){ show("<h3>Link not valid</h3><p style='color:var(--muted)'>Please use the link from your confirmation e-mail.</p>"); return; }
+T.apiX("/api/research/ops/kyc/"+encodeURIComponent(ref)+"?t="+encodeURIComponent(t),{method:"GET"}).then(r=>{
+  if(!r.ok){ show("<h3>Link not valid</h3><p style='color:var(--muted)'>This link is invalid or has expired. Please write to "+T.BRAND.email+".</p>"); return; }
+  if(r.data.kyc_ok){ show("<h3>KYC complete</h3><p style='color:var(--muted)'>Your KYC is verified. Nothing more is needed.</p>"); return; }
+  if(r.data.status==="submitted"){ show("<h3>KYC received</h3><p style='color:var(--muted)'>We are verifying your documents and will mail you shortly.</p>"); return; }
+  $("#kf").style.display=""; $("#who").textContent="Hello "+r.data.name+(r.data.pan_masked?" (PAN "+r.data.pan_masked+")":"")+".";
+});
+$("#kf").addEventListener("submit",async e=>{
+  e.preventDefault(); const err=$("#err"); err.textContent="";
+  const p=$("#pan").files[0], i=$("#idd").files[0], a=$("#adr").files[0];
+  if(!p||!i){ err.textContent="Please attach your PAN card and ID proof."; return; }
+  if($("#sig").value.trim().length<3||!$("#cons").checked){ err.textContent="Please type your full name and tick the declaration."; return; }
+  const fd=new FormData(); fd.append("t",t); fd.append("signed_name",$("#sig").value.trim()); fd.append("consent","true"); fd.append("pan_doc",p); fd.append("id_doc",i); if(a) fd.append("address_proof",a);
+  $("#go").disabled=true; const r=await T.apiX("/api/research/ops/kyc/"+encodeURIComponent(ref),{form:fd});
+  if(!r.ok){ err.textContent=T.errText(r); $("#go").disabled=false; return; }
+  show("<h3>KYC submitted</h3><p style='color:var(--muted)'>Thank you. We will verify your documents and mail you once it is done.</p>");
+});
+})();
+</script>
+</body></html>

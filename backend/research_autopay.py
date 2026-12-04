@@ -29,7 +29,8 @@ from rate_limit import limiter
 from research_pricing import PricingError, compute_price, instalment_amounts
 from auth_utils import require_admin
 from research_kyc import KycFields, vet_client
-from research_routes import partner_cc, _team, SITE_URL, TEAM_EMAIL, _email, _fire, _payments_open, _rows, _validate_contact, _wrap
+import research_ledger
+from research_routes import kyc_block, partner_cc, _team, SITE_URL, TEAM_EMAIL, _email, _fire, _payments_open, _rows, _validate_contact, _wrap
 from whatsapp_service import send_template, whatsapp_configured
 
 from research_partner import current_account as _current_account
@@ -155,6 +156,11 @@ async def _activate(sub: dict):
     if not res:
         return
     p = res["price"]
+    try:
+        if res["kind"] == "inst" and res.get("schedule"):
+            await research_ledger.record(f"sub:{res['subscription_id']}:0", res.get("referral"), research_ledger.net_from_total(res["schedule"][0]["amount"]), res["subscription_id"], "autopay")
+    except Exception:
+        logger.exception("commission record failed for %s", res["subscription_id"])
     info = {"Plan": p["plan_name"], "Mode": "Daily AutoPay (market days)" if res["kind"] == "daily" else "2 instalments",
             "Reference": res["subscription_id"]}
     cancel = f"{os.environ.get('BACKEND_PUBLIC_URL', '').rstrip('/')}/api/research/autopay/{res['subscription_id']}/cancel?token={res['cancel_token']}"
@@ -164,8 +170,7 @@ async def _activate(sub: dict):
                        f'<p style="color:#33425c;line-height:1.6">Your AutoPay mandate is active. You will receive a pre-debit notification before each debit. '
                        f'You can stop AutoPay any time, with no questions asked: (1) <a href="{cancel}">stop it here</a>, (2) reply STOP on WhatsApp, '
                        f'(3) cancel the mandate directly in your UPI app, or (4) write to {TEAM_EMAIL}.</p>'
-                       + ("" if res.get("kyc_ok") or res.get("kra_status") in (None, "unchecked") else f'''<p style="color:#33425c;line-height:1.6">One more step: we could not find a completed KYC for your PAN in the KYC Registration Agency (KRA) records. '
-                       f'As required by SEBI, our team will contact you to complete your KYC before research delivery starts.</p>''') +
+                       + kyc_block(res) +
                        f'<table>{_rows(info)}</table>'), cc))
     _team("autopay", "New AutoPay subscriber", _wrap("New AutoPay", f'<table>{_rows({**info, "Name": res["name"], "Mobile": res["mobile"], "Email": res["email"], "Referral": res.get("referral") or "-", "Cancel link (keep private)": cancel})}</table>'))
     if whatsapp_configured():
@@ -332,6 +337,13 @@ async def webhook(request: Request):
         pid = _find(payload, "payment_id")
         newstat = {"SUBSCRIPTION_PAYMENT_SUCCESS": "paid", "SUBSCRIPTION_PAYMENT_FAILED": "failed"}.get(etype, "cancelled")
         await research_subscriptions_collection.update_one({"subscription_id": sub_id, "charges.payment_id": pid}, {"$set": {"charges.$.status": newstat}})
+        if newstat == "paid":
+            try:
+                ch = next((c for c in (await research_subscriptions_collection.find_one({"subscription_id": sub_id}) or {}).get("charges", []) if c.get("payment_id") == pid), None)
+                if ch:
+                    await research_ledger.record(f"sub:{sub_id}:{pid}", sub.get("referral"), research_ledger.net_from_total(ch["amount"]), sub_id, "autopay")
+            except Exception:
+                logger.exception("commission record failed for %s", sub_id)
         if newstat == "failed":
             _team("autopay_fail", "AutoPay debit failed", _wrap("Debit failed", f"<p>{sub_id} — {sub['name']} ({sub['mobile']}). Payment {pid}. Pause their research and contact them.</p>"))
     return {"status": "processed"}

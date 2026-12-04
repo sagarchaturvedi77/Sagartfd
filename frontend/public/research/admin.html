@@ -59,7 +59,7 @@
 </div>
 
 <div id="site-footer"></div>
-<script src="assets/js/config.js"></script><script src="assets/js/art.js"></script><script src="assets/js/site.js"></script>
+<script src="assets/js/config.js"></script><script src="assets/js/art.js"></script><script src="assets/js/site.js"></script><script src="assets/js/admin-live.js"></script>
 <script>
 (function(){
 const {T,$,$$,inr,store,sess,planPrice,staffGuard,staffLogin,isActiveOrder,callMessage,waFormat,rid,ordersOfPartner,teamOf,contestScore,contestState,leaderboard,CONTEST_METRICS,getContests} = TFDApp;
@@ -83,7 +83,7 @@ $("#lf").addEventListener("submit",async e=>{ e.preventDefault(); if(await staff
 $("#out").onclick=()=>{ sess.del("tfd_staff_admin"); location.reload(); };
 $$(".pside button[data-t]").forEach(b=>b.onclick=()=>{ $$(".pside button").forEach(x=>x.classList.toggle("on",x===b)); $$(".ptab").forEach(t=>t.classList.toggle("on",t.id==="t-"+b.dataset.t)); });
 
-function renderAll(){ ov(); subs(); auto(); part(); res(); pay(); con(); cpn(); calls(); set(); }
+function renderAll(){ ov(); subs(); auto(); part(); res(); pay(); con(); cpn(); calls(); set(); if(T.BACKEND_AUTH && window.AdminLive) AdminLive.render(); }
 const head = (h,p) => `<h2 class="serif">${h}</h2><div class="psub">${p}</div>`;
 const empty = m => `<div class="hint" style="padding:14px">${m}</div>`;
 
@@ -144,6 +144,7 @@ function part(){
 
 /* ---------- add partner / researcher, researchers tab ---------- */
 const tok = () => (staffGuard("admin")||{}).token;
+if(T.BACKEND_AUTH && window.AdminLive) AdminLive.init({token:tok});
 const mapAcc = a => ({id:a.id,code:a.code,name:a.name,mobile:a.mobile,email:a.email,city:a.city||"",state:a.state||"",status:a.status,panMasked:a.pan_masked||"Pending KYC",aadhaarLast4:a.aadhaar_last4||"—",bank:{name:(a.bank&&a.bank.bank)||"—",ifsc:(a.bank&&a.bank.ifsc)||"—",acctMasked:(a.bank&&a.bank.acct_masked)||"—"}});
 async function loadLive(){ const r=await T.apiX("/api/research/admin/accounts",{method:"GET",token:tok()}); if(r.ok){ LIVE={partners:r.data.filter(a=>a.role==="partner").map(mapAcc),researchers:r.data.filter(a=>a.role==="researcher")}; renderAll(); } }
 const getResearchers = () => LIVE?LIVE.researchers:store.get("tfd_researchers",[]);
