@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Partner Portal | TFD Research Desk</title>
+<meta name="description" content="Partner portal.">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="theme-color" content="#0A1B33"><meta name="author" content="The Financial Doctor">
+<link rel="icon" type="image/png" href="assets/img/favicon.png"><link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
+<meta name="robots" content="noindex,nofollow">
+<link rel="stylesheet" href="assets/css/site.css"><link rel="stylesheet" href="assets/css/portal.css">
+<link rel="stylesheet" href="assets/css/theme.css">
+</head>
+<body>
+<div class="ptop">
+  <img class="brand-img" src="assets/img/logo.png" alt="The Financial Doctor" onerror="this.outerHTML='<b>TFD</b>'">
+  <span class="ttl">Partner Portal</span><span class="sp"></span>
+  <div class="who"><b id="tName">Partner</b><span id="tId"></span></div>
+  <button class="btn btn-ghost sm" id="logout" style="background:transparent;color:#fff;border-color:rgba(255,255,255,.35)">Logout</button>
+</div>
+
+<div class="portal solo">
+  <aside class="pside green">
+    <div class="lvl"><span>Partner level</span><b id="lvlName">Starter</b><span id="lvlNext"></span><div class="bar"><i id="lvlBar" style="width:0"></i></div></div>
+    <button data-t="ov" class="on">Overview</button>
+    <button data-t="leads">Leads <span class="cnt" id="cLeads" style="display:none"></span></button>
+    <button data-t="team">My team</button>
+    <button data-t="perf">Team performance</button>
+    <button data-t="calc">Commission calculator</button>
+    <button data-t="clients">Clients &amp; commission</button>
+    <button data-t="contest">Contests <span class="cnt" id="cCon" style="display:none;background:#F59E0B"></span></button>
+    <button data-t="kit">Marketing kit</button>
+    <button data-t="prof">My profile</button>
+  </aside>
+  <main class="pmain">
+    <div class="ptab on" id="t-ov"></div>
+    <div class="ptab" id="t-leads"></div>
+    <div class="ptab" id="t-team"></div>
+    <div class="ptab" id="t-perf"></div>
+    <div class="ptab" id="t-calc"></div>
+    <div class="ptab" id="t-clients"></div>
+    <div class="ptab" id="t-contest"></div>
+    <div class="ptab" id="t-kit"></div>
+    <div class="ptab" id="t-prof"></div>
+  </main>
+</div>
+<div class="mback" id="mb"><div class="modal" id="md"></div></div>
+
+<script src="assets/js/config.js"></script><script src="assets/js/art.js"></script><script src="assets/js/site.js"></script><script src="assets/js/partner-app.js"></script>
+<script src="assets/js/fx.js"></script>
+</body>
+</html>

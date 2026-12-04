@@ -34,3 +34,9 @@
 /web-push-sw.js
   Content-Type: application/javascript
   Cache-Control: no-cache, no-store, must-revalidate
+
+# TFD Research Desk (static portal under /research/)
+/research/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+/research/*.html
+  Cache-Control: public, max-age=300
