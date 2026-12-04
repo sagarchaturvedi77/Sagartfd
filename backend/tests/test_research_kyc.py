@@ -51,3 +51,35 @@ def test_verified_mismatch_invalid_and_outage(monkeypatch):
 
 async def _co(v):
     return v
+
+
+def test_classify_kra_statuses():
+    c = rk.classify_kra
+    assert c({"kyc_status": "KYC VERIFIED", "kra": "CVL"}) == "validated"
+    assert c({"status": "Validated"}) == "validated"
+    assert c({"status": "KYC Registered"}) == "registered"
+    assert c({"status": "On Hold"}) == "on_hold"
+    assert c({"status": "Rejected"}) == "rejected"
+    assert c({"status": "Not Found"}) == "not_found" and c({"status": "KYC NOT VERIFIED"}) == "not_found"
+    assert c({}) == "unchecked" and c({"foo": 1}) == "unchecked"
+
+
+def test_kra_check_flags_and_never_raises(monkeypatch):
+    monkeypatch.delenv("RESEARCH_KRA_URL", raising=False)
+    assert asyncio.run(rk.kra_check("ABCDE1234F")) == {"kra_status": "unchecked", "kyc_ok": False}
+    monkeypatch.setenv("RESEARCH_KRA_URL", "http://x"); monkeypatch.setenv("RESEARCH_KRA_KEY", "k")
+
+    async def ok(pan):
+        return {"kyc_status": "KYC VERIFIED"}
+
+    async def hold(pan):
+        return {"kyc_status": "ON HOLD"}
+
+    async def down(pan):
+        raise RuntimeError("503")
+    monkeypatch.setattr(rk, "_kra_remote", ok)
+    assert asyncio.run(rk.kra_check("ABCDE1234F"))["kyc_ok"] is True
+    monkeypatch.setattr(rk, "_kra_remote", hold)
+    assert asyncio.run(rk.kra_check("ABCDE1234F")) == {"kra_status": "on_hold", "kyc_ok": False}
+    monkeypatch.setattr(rk, "_kra_remote", down)
+    assert asyncio.run(rk.kra_check("ABCDE1234F"))["kra_status"] == "unchecked"

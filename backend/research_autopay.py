@@ -163,7 +163,10 @@ async def _activate(sub: dict):
                  _wrap(f'You\'re all set, {res["name"].split()[0]}!',
                        f'<p style="color:#33425c;line-height:1.6">Your AutoPay mandate is active. You will receive a pre-debit notification before each debit. '
                        f'You can stop AutoPay any time, with no questions asked: (1) <a href="{cancel}">stop it here</a>, (2) reply STOP on WhatsApp, '
-                       f'(3) cancel the mandate directly in your UPI app, or (4) write to {TEAM_EMAIL}.</p><table>{_rows(info)}</table>'), cc))
+                       f'(3) cancel the mandate directly in your UPI app, or (4) write to {TEAM_EMAIL}.</p>'
+                       + ("" if res.get("kyc_ok") or res.get("kra_status") in (None, "unchecked") else f'''<p style="color:#33425c;line-height:1.6">One more step: we could not find a completed KYC for your PAN in the KYC Registration Agency (KRA) records. '
+                       f'As required by SEBI, our team will contact you to complete your KYC before research delivery starts.</p>''') +
+                       f'<table>{_rows(info)}</table>'), cc))
     _team("autopay", "New AutoPay subscriber", _wrap("New AutoPay", f'<table>{_rows({**info, "Name": res["name"], "Mobile": res["mobile"], "Email": res["email"], "Referral": res.get("referral") or "-", "Cancel link (keep private)": cancel})}</table>'))
     if whatsapp_configured():
         tpl = os.environ.get("WHATSAPP_WELCOME_TEMPLATE", "hello_world")

@@ -199,6 +199,8 @@ async def _mark_paid(order_id: str, cf_payment_id: Optional[str]):
     _fire(_email(res["email"], "Your TFD Research Desk subscription is confirmed",
                  _wrap(f'Thank you, {res["name"].split()[0]}!',
                        f'<p style="color:#33425c;line-height:1.6">Your payment was received. Research views will be sent to your WhatsApp number ending {escape(res["mobile"][-2:])}.</p>'
+                       + ("" if res.get("kyc_ok") or res.get("kra_status") in (None, "unchecked") else f'''<p style="color:#33425c;line-height:1.6">One more step: we could not find a completed KYC for your PAN in the KYC Registration Agency (KRA) records. '
+                       f'As required by SEBI, our team will contact you to complete your KYC before research delivery starts.</p>''') +
                        f'<table>{_rows(summary)}</table>'), cc))
     _team("order", f'New paid research subscription — {p["plan_name"]}',
                  _wrap("New subscription", f'<table>{_rows({**summary, "Name": res["name"], "Mobile": res["mobile"], "Email": res["email"], "City": res.get("city") or "-", "Referral": res.get("referral") or "-"})}</table>'))
