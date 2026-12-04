@@ -127,12 +127,6 @@
     <priority>0.8</priority>
   </url>
 
-  <!-- Research & Learning Hub -->
-  <url>
-    <loc>https://thefinancialdoctor.in/research-learning-hub</loc>
-    <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
-  </url>
 
   <!-- Certificate / ID Verification -->
   <url>
