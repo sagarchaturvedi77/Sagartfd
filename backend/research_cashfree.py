@@ -70,13 +70,13 @@ async def get_order(order_id: str) -> dict:
 
 # ---- subscriptions (AutoPay) ----
 async def create_subscription(subscription_id: str, name: str, phone: str, email: str, plan_name: str, max_amount: int,
-                              return_url: str, expiry_iso: str, tags: Optional[dict] = None) -> dict:
+                              return_url: str, expiry_iso: str, tags: Optional[dict] = None, auth_amount: int = 1, auth_refund: bool = True) -> dict:
     body = {
         "subscription_id": subscription_id,
         "customer_details": {"customer_name": name[:100], "customer_phone": phone, "customer_email": email},
         "plan_details": {"plan_name": plan_name[:40], "plan_type": "ON_DEMAND", "plan_currency": "INR", "plan_max_amount": int(max_amount),
                          "plan_note": "TFD Research Desk"},
-        "authorization_details": {"authorization_amount": 1, "authorization_amount_refund": True, "payment_methods": ["upi", "card", "enach"]},
+        "authorization_details": {"authorization_amount": int(auth_amount), "authorization_amount_refund": bool(auth_refund), "payment_methods": ["upi", "card", "enach"]},
         "subscription_meta": {"return_url": return_url, "notification_channel": ["EMAIL", "SMS"]},
         "subscription_expiry_time": expiry_iso,
     }

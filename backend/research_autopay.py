@@ -52,9 +52,10 @@ def next_trading_day(after: date) -> date:
 
 
 def instalment_schedule(total: int, months: int, start: date) -> list[dict]:
-    """First debit tomorrow (Cashfree needs >=1 day lead), then every months/3*30 days."""
+    """First instalment is taken today, at mandate set-up (authorisation payment, not refunded);
+    the rest are raised by the cron every months/2*30 days after that."""
     step = months / INSTALMENT_COUNT * 30
-    return [{"date": (start + timedelta(days=1 + round(step * i))).isoformat(), "amount": a}
+    return [{"date": (start + timedelta(days=round(step * i))).isoformat(), "amount": a}
             for i, a in enumerate(instalment_amounts(total, INSTALMENT_COUNT))]
 
 
@@ -109,19 +110,22 @@ async def subscribe(request: Request, body: SubscribeIn):
         if not price["daily"]:
             raise HTTPException(422, "Daily AutoPay is for the per-day plan.")
         kind, amount, max_amount, schedule = "daily", price["total"], price["total"], None
+        auth_amount, auth_refund = 1, True                           # Re 1 verification, refunded
     else:
         if price["daily"] or body.months < 1:
             raise HTTPException(422, "Instalments are available for 1, 3 and 6 month plans.")
         kind = "inst"
         schedule = instalment_schedule(price["total"], body.months, today)
         amount, max_amount = None, max(i["amount"] for i in schedule)
+        auth_amount, auth_refund = schedule[0]["amount"], False   # first instalment is debited instantly at set-up
 
     sub_id = "RESS-" + uuid.uuid4().hex[:20]
     expires = datetime.now(IST) + timedelta(days=400 if kind == "daily" else 200)
     backend_return = f"{SITE_URL}/checkout.html?sub_id={sub_id}"
     try:
         cf = await rcf.create_subscription(sub_id, body.name.strip(), body.mobile, body.email, f"TFD {price['plan_name']}", max_amount,
-                                           backend_return, expires.isoformat(timespec="seconds"), {"product": "research_desk"})
+                                           backend_return, expires.isoformat(timespec="seconds"), {"product": "research_desk"},
+                                           auth_amount=auth_amount, auth_refund=auth_refund)
     except CashfreeError:
         logger.exception("Cashfree create_subscription failed")
         raise HTTPException(502, "Could not start AutoPay right now — please try again in a moment.")
@@ -134,7 +138,7 @@ async def subscribe(request: Request, body: SubscribeIn):
         "referral": (body.referral or "").upper() or None, "created_at": datetime.now(timezone.utc), "expires_at": expires.isoformat(timespec="seconds"),
     })
     return {"subscription_id": sub_id, "subscription_session_id": cf.get("subscription_session_id"), "cashfree_env": rcf.env(),
-            "max_amount": max_amount, "kind": kind}
+            "max_amount": max_amount, "pay_now": auth_amount if not auth_refund else 0, "kind": kind}
 
 
 async def _activate(sub: dict):
