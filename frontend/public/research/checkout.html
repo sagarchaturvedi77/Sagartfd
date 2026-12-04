@@ -237,12 +237,12 @@ $("#form").addEventListener("submit", async ev=>{
     const btn=$("#payBtn"); btn.disabled=true; const old=btn.textContent; btn.textContent="Starting secure payment…";
     if(pr.mode!=="full"){
       /* AutoPay (daily per market day, or 2 instalments): one mandate approval via Cashfree Subscriptions */
-      const rs = await T.api("/api/research/autopay/subscribe",{ plan_id:plan.id, months, mode:pr.mode, coupon:applied?applied.code:null, name:v("name"), mobile:v("mobile"), email:v("email"), city:v("city"), state:v("state"), referral:$("#ref").value.trim().toUpperCase()||null, consent:true });
+      const rs = await T.api("/api/research/autopay/subscribe",{ plan_id:plan.id, months, mode:pr.mode, coupon:applied?applied.code:null, name:v("name"), mobile:v("mobile"), email:v("email"), city:v("city"), state:v("state"), referral:$("#ref").value.trim().toUpperCase()||null, pan:pan, dob:v("dob"), address:v("addr"), pin:v("pin"), experience:v("exp"), capital:v("capital"), risk:risk, broker:v("broker"), consent:true });
       if(!rs.ok){ btn.disabled=false; btn.textContent=old; $('[data-e="consent"]').textContent=(rs.data&&typeof rs.data.detail==="string")?rs.data.detail:"Could not start AutoPay. Please try again."; return; }
       try{ await TFDCashfree(rs.data.subscription_session_id, rs.data.cashfree_env, true); }catch(e){ btn.disabled=false; btn.textContent=old; $('[data-e="consent"]').textContent=e.message||"Could not open the AutoPay window."; }
       return;
     }
-    const res = await T.api("/api/research/orders",{ plan_id:plan.id, months, coupon:applied?applied.code:null, name:v("name"), mobile:v("mobile"), email:v("email"), city:v("city"), state:v("state"), referral:$("#ref").value.trim().toUpperCase()||null, consent:true });
+    const res = await T.api("/api/research/orders",{ plan_id:plan.id, months, coupon:applied?applied.code:null, name:v("name"), mobile:v("mobile"), email:v("email"), city:v("city"), state:v("state"), referral:$("#ref").value.trim().toUpperCase()||null, pan:pan, dob:v("dob"), address:v("addr"), pin:v("pin"), experience:v("exp"), capital:v("capital"), risk:risk, broker:v("broker"), consent:true });
     if(!res.ok){ btn.disabled=false; btn.textContent=old; $('[data-e="consent"]').textContent=(res.data&&res.data.detail&&typeof res.data.detail==="string")?res.data.detail:"Could not start the payment. Please try again."; return; }
     try{ await TFDCashfree(res.data.payment_session_id, res.data.cashfree_env); }catch(e){ btn.disabled=false; btn.textContent=old; $('[data-e="consent"]').textContent=e.message||"Could not open the payment window."; }
     return;

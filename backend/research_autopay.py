@@ -28,6 +28,7 @@ from database import research_state_collection, research_subscriptions_collectio
 from rate_limit import limiter
 from research_pricing import PricingError, compute_price, instalment_amounts
 from auth_utils import require_admin
+from research_kyc import KycFields, vet_client
 from research_routes import partner_cc, _team, SITE_URL, TEAM_EMAIL, _email, _fire, _payments_open, _rows, _validate_contact, _wrap
 from whatsapp_service import send_template, whatsapp_configured
 
@@ -83,7 +84,7 @@ def charges_due(sub: dict, today: date) -> list[dict]:
     return out
 
 
-class SubscribeIn(BaseModel):
+class SubscribeIn(KycFields):
     plan_id: str
     months: int
     mode: str = Field(default="daily", pattern="^(daily|inst)$")
@@ -111,6 +112,7 @@ async def subscribe(request: Request, body: SubscribeIn):
         price = compute_price(body.plan_id, body.months, body.coupon)
     except PricingError as e:
         raise HTTPException(422, str(e))
+    kyc = await vet_client(body, body.name)
     today = datetime.now(IST).date()
     if body.mode == "daily":
         if not price["daily"]:
@@ -141,7 +143,7 @@ async def subscribe(request: Request, body: SubscribeIn):
         "id": str(uuid.uuid4()), "subscription_id": sub_id, "cf_subscription_id": cf.get("cf_subscription_id"), "status": "pending",
         "kind": kind, "amount": amount, "schedule": schedule, "price": price, "charges": [], "cancel_token": cancel_token,
         "name": body.name.strip(), "mobile": body.mobile, "email": body.email.lower(), "city": body.city, "state": body.state,
-        "referral": (body.referral or "").upper() or None, "created_at": datetime.now(timezone.utc), "expires_at": expires.isoformat(timespec="seconds"),
+        "referral": (body.referral or "").upper() or None, **kyc, "created_at": datetime.now(timezone.utc), "expires_at": expires.isoformat(timespec="seconds"),
     })
     return {"subscription_id": sub_id, "subscription_session_id": cf.get("subscription_session_id"), "cashfree_env": rcf.env(),
             "max_amount": max_amount, "pay_now": auth_amount if not auth_refund else 0, "kind": kind}
@@ -190,7 +192,7 @@ async def _sync(sub: dict) -> dict:
 @router.get("/{subscription_id}/status")
 @limiter.limit("30/minute")
 async def status(request: Request, subscription_id: str):
-    sub = await research_subscriptions_collection.find_one({"subscription_id": subscription_id}, {"_id": 0, "cancel_token": 0, "mobile": 0, "email": 0})
+    sub = await research_subscriptions_collection.find_one({"subscription_id": subscription_id}, {"_id": 0, "cancel_token": 0, "mobile": 0, "email": 0, "pan_enc": 0, "pan_masked": 0, "dob": 0, "address": 0, "pin": 0, "profile": 0})
     if not sub:
         raise HTTPException(404, "Not found")
     if sub["status"] == "pending":

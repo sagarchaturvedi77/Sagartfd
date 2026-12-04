@@ -24,6 +24,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 import research_cashfree as rcf
+from research_kyc import KycFields, vet_client
 from research_cashfree import CashfreeError
 from cashfree_client import new_order_id
 from database import payment_orders_collection, research_leads_collection, research_orders_collection, research_partners_collection
@@ -118,7 +119,7 @@ def _validate_contact(name: str, mobile: str, email: Optional[str]):
 
 # ───────────────────────── subscriptions (Cashfree) ─────────────────────────
 
-class OrderIn(BaseModel):
+class OrderIn(KycFields):
     plan_id: str
     months: int
     coupon: Optional[str] = None
@@ -155,6 +156,7 @@ async def create_research_order(request: Request, body: OrderIn):
     if price["daily"]:
         raise HTTPException(422, "Daily AutoPay plans need Cashfree Subscriptions — please choose a monthly plan for now.")
 
+    kyc = await vet_client(body, body.name)
     order_id = new_order_id("RES")
     customer_id = "res_" + uuid.uuid4().hex[:16]
     backend = os.environ.get("BACKEND_PUBLIC_URL", "").rstrip("/")
@@ -173,7 +175,7 @@ async def create_research_order(request: Request, body: OrderIn):
     now = _now()
     doc = {"id": str(uuid.uuid4()), "order_id": order_id, "status": "created", "created_at": now, "paid_at": None,
            "price": price, "name": body.name.strip(), "mobile": body.mobile, "email": body.email.lower(),
-           "city": body.city, "state": body.state, "referral": (body.referral or "").upper() or None}
+           "city": body.city, "state": body.state, "referral": (body.referral or "").upper() or None, **kyc}
     await research_orders_collection.insert_one(doc)
     await payment_orders_collection.insert_one({
         "id": str(uuid.uuid4()), "order_id": order_id, "cf_order_id": cf.get("cf_order_id"),
