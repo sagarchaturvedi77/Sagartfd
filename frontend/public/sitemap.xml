@@ -195,4 +195,30 @@
   <url><loc>https://thefinancialdoctor.in/mutual-fund-distributor-in-shujalpur</loc><changefreq>monthly</changefreq><priority>0.65</priority></url>
   <url><loc>https://thefinancialdoctor.in/mutual-fund-distributor-in-vidisha</loc><changefreq>monthly</changefreq><priority>0.65</priority></url>
   <url><loc>https://thefinancialdoctor.in/mutual-fund-distributor-in-dwarka</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
+
+  <!-- TFD Research Desk (static portal under /research/) -->
+  <url>
+    <loc>https://thefinancialdoctor.in/research/</loc>
+    <lastmod>2026-12-04</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://thefinancialdoctor.in/research/partner.html</loc>
+    <lastmod>2026-12-04</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://thefinancialdoctor.in/research/partner-join.html</loc>
+    <lastmod>2026-12-04</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
+    <loc>https://thefinancialdoctor.in/research/legal.html</loc>
+    <lastmod>2026-12-04</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
 </urlset>
