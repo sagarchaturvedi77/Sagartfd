@@ -366,6 +366,10 @@ def enc_bytes(data: bytes) -> bytes:
     return _fernet().encrypt(data)
 
 
+def dec_bytes(token: bytes) -> bytes:
+    return _fernet().decrypt(token)
+
+
 # ───────────── login / me / password reset ─────────────
 class LoginIn(BaseModel):
     id: str

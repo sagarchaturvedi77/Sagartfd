@@ -28,7 +28,9 @@ from database import research_state_collection, research_subscriptions_collectio
 from rate_limit import limiter
 from research_pricing import PricingError, compute_price, instalment_amounts
 from auth_utils import require_admin
-from research_routes import partner_cc, _team, SITE_URL, TEAM_EMAIL, _email, _fire, _payments_open, _rows, _validate_contact, _wrap
+from research_kyc import KycFields, vet_client
+import research_ledger
+from research_routes import kyc_block, partner_cc, _team, SITE_URL, TEAM_EMAIL, _email, _fire, _payments_open, _rows, _validate_contact, _wrap
 from whatsapp_service import send_template, whatsapp_configured
 
 from research_partner import current_account as _current_account
@@ -83,7 +85,7 @@ def charges_due(sub: dict, today: date) -> list[dict]:
     return out
 
 
-class SubscribeIn(BaseModel):
+class SubscribeIn(KycFields):
     plan_id: str
     months: int
     mode: str = Field(default="daily", pattern="^(daily|inst)$")
@@ -111,6 +113,7 @@ async def subscribe(request: Request, body: SubscribeIn):
         price = compute_price(body.plan_id, body.months, body.coupon)
     except PricingError as e:
         raise HTTPException(422, str(e))
+    kyc = await vet_client(body, body.name)
     today = datetime.now(IST).date()
     if body.mode == "daily":
         if not price["daily"]:
@@ -141,7 +144,7 @@ async def subscribe(request: Request, body: SubscribeIn):
         "id": str(uuid.uuid4()), "subscription_id": sub_id, "cf_subscription_id": cf.get("cf_subscription_id"), "status": "pending",
         "kind": kind, "amount": amount, "schedule": schedule, "price": price, "charges": [], "cancel_token": cancel_token,
         "name": body.name.strip(), "mobile": body.mobile, "email": body.email.lower(), "city": body.city, "state": body.state,
-        "referral": (body.referral or "").upper() or None, "created_at": datetime.now(timezone.utc), "expires_at": expires.isoformat(timespec="seconds"),
+        "referral": (body.referral or "").upper() or None, **kyc, "created_at": datetime.now(timezone.utc), "expires_at": expires.isoformat(timespec="seconds"),
     })
     return {"subscription_id": sub_id, "subscription_session_id": cf.get("subscription_session_id"), "cashfree_env": rcf.env(),
             "max_amount": max_amount, "pay_now": auth_amount if not auth_refund else 0, "kind": kind}
@@ -153,6 +156,11 @@ async def _activate(sub: dict):
     if not res:
         return
     p = res["price"]
+    try:
+        if res["kind"] == "inst" and res.get("schedule"):
+            await research_ledger.record(f"sub:{res['subscription_id']}:0", res.get("referral"), research_ledger.net_from_total(res["schedule"][0]["amount"]), res["subscription_id"], "autopay")
+    except Exception:
+        logger.exception("commission record failed for %s", res["subscription_id"])
     info = {"Plan": p["plan_name"], "Mode": "Daily AutoPay (market days)" if res["kind"] == "daily" else "2 instalments",
             "Reference": res["subscription_id"]}
     cancel = f"{os.environ.get('BACKEND_PUBLIC_URL', '').rstrip('/')}/api/research/autopay/{res['subscription_id']}/cancel?token={res['cancel_token']}"
@@ -161,7 +169,9 @@ async def _activate(sub: dict):
                  _wrap(f'You\'re all set, {res["name"].split()[0]}!',
                        f'<p style="color:#33425c;line-height:1.6">Your AutoPay mandate is active. You will receive a pre-debit notification before each debit. '
                        f'You can stop AutoPay any time, with no questions asked: (1) <a href="{cancel}">stop it here</a>, (2) reply STOP on WhatsApp, '
-                       f'(3) cancel the mandate directly in your UPI app, or (4) write to {TEAM_EMAIL}.</p><table>{_rows(info)}</table>'), cc))
+                       f'(3) cancel the mandate directly in your UPI app, or (4) write to {TEAM_EMAIL}.</p>'
+                       + kyc_block(res) +
+                       f'<table>{_rows(info)}</table>'), cc))
     _team("autopay", "New AutoPay subscriber", _wrap("New AutoPay", f'<table>{_rows({**info, "Name": res["name"], "Mobile": res["mobile"], "Email": res["email"], "Referral": res.get("referral") or "-", "Cancel link (keep private)": cancel})}</table>'))
     if whatsapp_configured():
         tpl = os.environ.get("WHATSAPP_WELCOME_TEMPLATE", "hello_world")
@@ -190,7 +200,7 @@ async def _sync(sub: dict) -> dict:
 @router.get("/{subscription_id}/status")
 @limiter.limit("30/minute")
 async def status(request: Request, subscription_id: str):
-    sub = await research_subscriptions_collection.find_one({"subscription_id": subscription_id}, {"_id": 0, "cancel_token": 0, "mobile": 0, "email": 0})
+    sub = await research_subscriptions_collection.find_one({"subscription_id": subscription_id}, {"_id": 0, "cancel_token": 0, "mobile": 0, "email": 0, "pan_enc": 0, "pan_masked": 0, "dob": 0, "address": 0, "pin": 0, "profile": 0})
     if not sub:
         raise HTTPException(404, "Not found")
     if sub["status"] == "pending":
@@ -327,6 +337,13 @@ async def webhook(request: Request):
         pid = _find(payload, "payment_id")
         newstat = {"SUBSCRIPTION_PAYMENT_SUCCESS": "paid", "SUBSCRIPTION_PAYMENT_FAILED": "failed"}.get(etype, "cancelled")
         await research_subscriptions_collection.update_one({"subscription_id": sub_id, "charges.payment_id": pid}, {"$set": {"charges.$.status": newstat}})
+        if newstat == "paid":
+            try:
+                ch = next((c for c in (await research_subscriptions_collection.find_one({"subscription_id": sub_id}) or {}).get("charges", []) if c.get("payment_id") == pid), None)
+                if ch:
+                    await research_ledger.record(f"sub:{sub_id}:{pid}", sub.get("referral"), research_ledger.net_from_total(ch["amount"]), sub_id, "autopay")
+            except Exception:
+                logger.exception("commission record failed for %s", sub_id)
         if newstat == "failed":
             _team("autopay_fail", "AutoPay debit failed", _wrap("Debit failed", f"<p>{sub_id} — {sub['name']} ({sub['mobile']}). Payment {pid}. Pause their research and contact them.</p>"))
     return {"status": "processed"}

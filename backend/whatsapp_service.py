@@ -33,19 +33,29 @@ def normalize_in_number(raw: str) -> str:
 
 
 async def _post(payload: dict) -> tuple[bool, str]:
+    ok, msg, _ = await _post_full(payload)
+    return ok, msg
+
+
+async def _post_full(payload: dict) -> tuple[bool, str, str]:
+    """(ok, message, wamid). The wamid is what delivery receipts (sent/delivered/read) refer to."""
     token, phone_id = _cfg()
     if not (token and phone_id):
-        return False, "WhatsApp not configured"
+        return False, "WhatsApp not configured", ""
     url = f"https://graph.facebook.com/{GRAPH_VERSION}/{phone_id}/messages"
     try:
         async with httpx.AsyncClient(timeout=20) as cli:
             r = await cli.post(url, headers={"Authorization": f"Bearer {token}"}, json={"messaging_product": "whatsapp", **payload})
         if r.is_success:
-            return True, "sent"
-        return False, f"WhatsApp API {r.status_code}: {r.text[:300]}"
+            try:
+                wamid = (r.json().get("messages") or [{}])[0].get("id", "")
+            except Exception:
+                wamid = ""
+            return True, "sent", wamid
+        return False, f"WhatsApp API {r.status_code}: {r.text[:300]}", ""
     except Exception as exc:  # network etc.
         logger.exception("WhatsApp send failed")
-        return False, str(exc)
+        return False, str(exc), ""
 
 
 async def send_template(to_number: str, template: str, lang: str = "en", body_params: list[str] | None = None) -> tuple[bool, str]:
@@ -53,6 +63,13 @@ async def send_template(to_number: str, template: str, lang: str = "en", body_pa
     if body_params:
         tpl["components"] = [{"type": "body", "parameters": [{"type": "text", "text": p} for p in body_params]}]
     return await _post({"to": normalize_in_number(to_number), "type": "template", "template": tpl})
+
+
+async def send_template_tracked(to_number: str, template: str, lang: str = "en", body_params: list[str] | None = None) -> tuple[bool, str, str]:
+    tpl = {"name": template, "language": {"code": lang}}
+    if body_params:
+        tpl["components"] = [{"type": "body", "parameters": [{"type": "text", "text": p} for p in body_params]}]
+    return await _post_full({"to": normalize_in_number(to_number), "type": "template", "template": tpl})
 
 
 async def send_text(to_number: str, text: str) -> tuple[bool, str]:

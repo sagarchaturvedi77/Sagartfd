@@ -64,6 +64,11 @@ async def create_order(order_id: str, amount: float, customer_id: str, phone: st
     return await _call("POST", "/orders", body)
 
 
+async def create_refund(order_id: str, refund_id: str, amount: float, note: str = "") -> dict:
+    """Refund (part of) a paid order to the original payment source. refund_id must be unique per refund."""
+    return await _call("POST", f"/orders/{order_id}/refunds", {"refund_amount": round(amount, 2), "refund_id": refund_id, "refund_note": note[:100] or "Refund"}, ok=(200, 201))
+
+
 async def get_order(order_id: str) -> dict:
     return await _call("GET", f"/orders/{order_id}", ok=(200,))
 
